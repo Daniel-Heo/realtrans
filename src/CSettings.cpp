@@ -9,10 +9,12 @@
 #include "language.h"
 #include "BgJob.h"
 #include "RealTrans.h"
+#include "Util.h"
 
-// 기본 모델 크기
-#define DEFULAT_MODEL_SIZE "small"
-#define DEFULAT_PROC "nvidia float16"
+// 음성인식 엔진 기본값(TASK_12): 실행 장치, 음성인식 정밀도
+#define DEFULAT_ASR_DEVICE "cuda"
+#define DEFULAT_VOICE_LANG "en"
+#define DEFULAT_TARGET_LANG "ko"
 #define DEFULAT_INPUT_DEV "speaker"
 #define DEFULAT_TRANSPARENT 95
 #define DEFULAT_BG_COLOR "#000000"
@@ -39,6 +41,82 @@ WCHAR langArr[32][2][40] = {
 	{L"Portuguese", L"PT-PT"}, {L"Romanian", L"RO"}, {L"Russian", L"RU"}, {L"Slovak", L"SK"}, {L"Slovenian", L"SL"}, {L"Swedish", L"SV"},
 	{L"Turkish", L"TR"}, {L"Ukrainian", L"UK"}, {L"Chinese", L"ZH"}
 };
+
+// 음성·번역 언어: Cohere 14개(설계서 D9, TASK_12 결정 1·2)
+const LanguageData kCohereLangs[kCohereLangCount] = {
+	{L"Arabic", L"ar"}, {L"German", L"de"}, {L"Greek", L"el"}, {L"English", L"en"}, {L"Spanish", L"es"},
+	{L"French", L"fr"}, {L"Italian", L"it"}, {L"Japanese", L"ja"}, {L"Korean", L"ko"}, {L"Dutch", L"nl"},
+	{L"Polish", L"pl"}, {L"Portuguese", L"pt"}, {L"Vietnamese", L"vi"}, {L"Chinese", L"zh"}
+};
+
+namespace {
+// 음성 언어 '자동' 항목
+const LanguageData kVoiceAuto = { L"Auto", L"" VOICE_LANG_AUTO };
+// 실행 장치(D2): 표시 이름, 설정 값
+const LanguageData kAsrDevices[] = { {L"CUDA", L"cuda"}, {L"CPU", L"cpu"} };
+
+// 옛 NLLB 언어 코드 → Cohere 언어 코드(옛 화면의 "Arabic"은 kas_Arab 를 저장했음)
+struct CodeMap { const char* from; const char* to; };
+const CodeMap kNllbToCohere[] = {
+	{"arb_Arab", "ar"}, {"kas_Arab", "ar"}, {"acm_Arab", "ar"}, {"acq_Arab", "ar"}, {"aeb_Arab", "ar"},
+	{"ajp_Arab", "ar"}, {"apc_Arab", "ar"}, {"ars_Arab", "ar"}, {"ary_Arab", "ar"}, {"arz_Arab", "ar"},
+	{"deu_Latn", "de"}, {"ell_Grek", "el"}, {"eng_Latn", "en"}, {"spa_Latn", "es"}, {"fra_Latn", "fr"},
+	{"ita_Latn", "it"}, {"jpn_Jpan", "ja"}, {"kor_Hang", "ko"}, {"nld_Latn", "nl"}, {"pol_Latn", "pl"},
+	{"por_Latn", "pt"}, {"vie_Latn", "vi"}, {"zho_Hans", "zh"}, {"zho_Hant", "zh"}
+};
+const char kOldVoiceAll[] = "ALL";   // 옛 음성 언어 '전체' 값
+
+bool IsCohereCode(const std::string& code) {
+	for (int i = 0; i < kCohereLangCount; ++i) {
+		if (CompareStringWString(code, kCohereLangs[i].data)) return true;
+	}
+	return false;
+}
+
+// 콤보박스에 (표시 이름, 값) 목록을 넣는다
+void FillCombo(HWND hCombo, const LanguageData* items, int count) {
+	for (int i = 0; i < count; ++i) {
+		const LRESULT index = SendMessage(hCombo, CB_ADDSTRING, 0, (LPARAM)items[i].language);
+		SendMessage(hCombo, CB_SETITEMDATA, (WPARAM)index, (LPARAM)items[i].data);
+	}
+}
+
+// 콤보박스에서 값이 같은 항목을 선택
+void SelectComboData(HWND hCombo, const std::string& value) {
+	const int itemCount = (int)SendMessage(hCombo, CB_GETCOUNT, 0, 0);
+	for (int i = 0; i < itemCount; ++i) {
+		const LPARAM itemData = SendMessage(hCombo, CB_GETITEMDATA, (WPARAM)i, 0);
+		if (itemData != CB_ERR && CompareStringWString(value, (WCHAR*)itemData)) {
+			SendMessage(hCombo, CB_SETCURSEL, (WPARAM)i, 0);
+			return;
+		}
+	}
+}
+
+// 선택된 항목의 값(없으면 빈 문자열)
+std::string SelectedComboData(HWND hCombo) {
+	const LRESULT nSel = SendMessage(hCombo, CB_GETCURSEL, 0, 0);
+	if (nSel == CB_ERR) return std::string();
+	const LPARAM itemData = SendMessage(hCombo, CB_GETITEMDATA, nSel, 0);
+	if (itemData == CB_ERR || itemData == 0) return std::string();
+	return WCHARToString((WCHAR*)itemData);
+}
+
+// 언어 코드 하나 변환: Cohere 코드면 그대로, NLLB 코드면 대응 코드, 그 밖은 기본값. 바뀌면 로그
+bool MigrateLangKey(const char* key, const char* defCode, bool allowAuto) {
+	const std::string old = settings.contains(key) && settings[key].is_string() ? settings[key].get<std::string>() : std::string();
+	std::string now;
+	if (IsCohereCode(old) || (allowAuto && old == VOICE_LANG_AUTO)) return false;
+	if (allowAuto && old == kOldVoiceAll) now = VOICE_LANG_AUTO;
+	for (const CodeMap& m : kNllbToCohere) {
+		if (now.empty() && old == m.from) now = m.to;
+	}
+	if (now.empty()) now = defCode;   // 14개 밖 언어
+	settings[key] = now;
+	AppLog(L"설정 변환: " + Utf8ToWide(key) + L" '" + Utf8ToWide(old) + L"' → '" + Utf8ToWide(now) + L"'");
+	return true;
+}
+}
 
 // 환경설정 언어,  요약 언어
 LPCWSTR langEnv[] = {
@@ -118,18 +196,37 @@ BOOL CSettings::Create(HWND hWndParent) {
 	return TRUE;
 }
 
-// Python 프로그램에 전달할 명령을 pymsg.json 파일로 저장하는 함수 : Python 프로그램은 pymsg.json 파일을 읽어서 명령을 수행
-void CSettings::MakeChildCmd(const std::string& src_lang, const std::string& tgt_lang)
-{
-	std::string txt = "{ \"src_lang\": \"" + src_lang + "\", \"tgt_lang\": \"" + tgt_lang + "\" }";
-	std::string strFileName = RealTrans::GetInstance()->GetExecutePath() + "pymsg.json";
-	std::ofstream file(strFileName);
-	if (!file.is_open()) {
-		std::cerr << "Error: Unable to open file for writing: " << strFileName << std::endl;
-		return; // 파일을 열지 못했을 때 오류 코드 반환
+// 옛 config.json 값 변환(TASK_12 결정 5): NLLB 언어 코드 → Cohere 코드(14개 밖이면 기본값 en/ko),
+// proc → asr_device(옛 키는 변환 후 제거), model_size·asr_precision 은 지움(TASK_25: 음성인식 int4 고정), 새 키 기본값. 변환 결과는 로그(realtrans.log)
+bool CSettings::MigrateSettings() {
+	bool changed = false;
+	changed |= MigrateLangKey("cb_voice_lang", DEFULAT_VOICE_LANG, true);
+	changed |= MigrateLangKey("cb_pctrans_lang", DEFULAT_TARGET_LANG, false);
+	changed |= MigrateLangKey("txt_trans_src", DEFULAT_VOICE_LANG, false);
+	changed |= MigrateLangKey("txt_trans_tgt", DEFULAT_TARGET_LANG, false);
+
+	if (settings.contains("proc")) {
+		const std::string old = settings["proc"].is_string() ? settings["proc"].get<std::string>() : std::string();
+		// nvidia·cuda → CUDA, amd(DirectML 제외, D2)·CPU → CPU
+		std::string dev = DEFULAT_ASR_DEVICE;
+		if (old.find("amd") != std::string::npos || old.find("CPU") != std::string::npos || old.find("cpu") != std::string::npos) dev = "cpu";
+		if (!settings.contains("asr_device")) settings["asr_device"] = dev;
+		settings.erase("proc");
+		AppLog(L"설정 변환: proc '" + Utf8ToWide(old) + L"' → asr_device '" + Utf8ToWide(settings["asr_device"].get<std::string>()) + L"'");
+		changed = true;
 	}
-	file << txt;
-	file.close(); // 파일을 닫음
+	// 음성인식 정밀도는 int4만(TASK_25) — 옛 정밀도 키(model_size, asr_precision)는 값과 무관하게 지운다
+	const char* const kOldPrecKeys[] = { "model_size", "asr_precision" };
+	for (const char* key : kOldPrecKeys) {
+		if (!settings.contains(key)) continue;
+		const std::string old = settings[key].is_string() ? settings[key].get<std::string>() : settings[key].dump();
+		settings.erase(key);
+		AppLog(L"설정 변환: " + Utf8ToWide(key) + L" '" + Utf8ToWide(old) + L"' 무시(음성인식 int4 고정) — 키 삭제");
+		changed = true;
+	}
+	if (!settings.contains("asr_device")) { settings["asr_device"] = DEFULAT_ASR_DEVICE; changed = true; }
+	if (!settings.contains("hallu_filter")) { settings["hallu_filter"] = true; changed = true; }
+	return changed;
 }
 
 // 설정파일 저장
@@ -153,23 +250,15 @@ void CSettings::SaveSettings(HWND hwnd, const std::string& filePath) {
 	hCbBox = GetDlgItem(hwnd, IDC_COMBO_UI_LANG);
 	settings["ui_lang"] = SendMessage(hCbBox, CB_GETCURSEL, 0, 0);
 
-	// 모델 크기 설정
-	hCbBox = GetDlgItem(hwnd, IDC_COMBO_MODEL_SIZE);
-	nSel = SendMessage(hCbBox, CB_GETCURSEL, 0, 0);
-	SendMessage(hCbBox, CB_GETLBTEXT, nSel, (LPARAM)comboBoxItem);
-	settings["model_size"] = WCHARToString((WCHAR*)comboBoxItem);
-
 	// 음성 입력장치 설정
 	hCbBox = GetDlgItem(hwnd, IDC_COMBO_INPUT_DEV);
 	nSel = SendMessage(hCbBox, CB_GETCURSEL, 0, 0);
 	SendMessage(hCbBox, CB_GETLBTEXT, nSel, (LPARAM)comboBoxItem);
 	settings["input_dev"] = WCHARToString((WCHAR*)comboBoxItem);
 
-	// 처리 방식 설정
-	hCbBox = GetDlgItem(hwnd, IDC_COMBO_PROC);
-	nSel = SendMessage(hCbBox, CB_GETCURSEL, 0, 0);
-	SendMessage(hCbBox, CB_GETLBTEXT, nSel, (LPARAM)comboBoxItem);
-	settings["proc"] = WCHARToString((WCHAR*)comboBoxItem);
+	// 실행 장치(D2)
+	std::string strValue = SelectedComboData(GetDlgItem(hwnd, IDC_COMBO_PROC));
+	if (!strValue.empty()) settings["asr_device"] = strValue;
 
 	// 언어 설정
 	switch (settings["ui_lang"].get<int>())
@@ -199,6 +288,8 @@ void CSettings::SaveSettings(HWND hwnd, const std::string& filePath) {
 	settings["ck_apitrans"] = checkBoxState;
 	checkBoxState = (IsDlgButtonChecked(hwnd, IDC_CHECK_SUMMARY) == BST_CHECKED);
 	settings["ck_summary"] = checkBoxState;
+	checkBoxState = (IsDlgButtonChecked(hwnd, IDC_CHECK_HALLU) == BST_CHECKED);
+	settings["hallu_filter"] = checkBoxState;
 
 	hCbBox = GetDlgItem(hwnd, IDC_COMBO_VOICE_LANG);
 	nSel = SendMessage(hCbBox, CB_GETCURSEL, 0, 0);
@@ -220,12 +311,6 @@ void CSettings::SaveSettings(HWND hwnd, const std::string& filePath) {
 	if (itemData != CB_ERR) {
 		settings["cb_apitrans_lang"] = WCHARToString((WCHAR*)itemData);
 	}
-	// json 파일로 저장
-	std::string tgt_lang;
-	if (settings["ck_pctrans"] == true) tgt_lang = settings["cb_pctrans_lang"];
-	else tgt_lang = "xx";
-	MakeChildCmd(settings["cb_voice_lang"], tgt_lang);
-
 	hCbBox = GetDlgItem(hwnd, IDC_COMBO_SUMMARY);
 	settings["cb_summary_lang"] = SendMessage(hCbBox, CB_GETCURSEL, 0, 0);
 
@@ -295,22 +380,22 @@ void CSettings::SaveSettings(HWND hwnd, const std::string& filePath) {
 void CSettings::DefaultJson() {
 	// 언어 모델 크기 설정
 	settings["ui_lang"] = 0; // 환경설정 언어 설정
-	settings["model_size"] = DEFULAT_MODEL_SIZE; // 모델 사이즈
 
-	// 입력장치 및 처리방식 설정
-	settings["input_dev"] = "speaker";
-	settings["proc"] = "nvidia float16"; // 처리장치 설정
+	// 입력장치 및 실행 장치 설정
+	settings["input_dev"] = DEFULAT_INPUT_DEV;
+	settings["asr_device"] = DEFULAT_ASR_DEVICE; // 실행 장치(cuda/cpu)
+	settings["hallu_filter"] = true; // 환각 필터(설계서 §2.4)
 
-	settings["txt_trans_src"] = "eng_Latn"; // 텍스트 번역 소스 언어
-	settings["txt_trans_tgt"] = "kor_Hang"; // 텍스트 번역 대상 언어	
+	settings["txt_trans_src"] = DEFULAT_VOICE_LANG; // 텍스트 번역 소스 언어
+	settings["txt_trans_tgt"] = DEFULAT_TARGET_LANG; // 텍스트 번역 대상 언어	
 
 	settings["ck_orgin_subtext"] = false; // 원문 자막 표시
 	settings["ck_pctrans"] = true; // 자동 번역 PC
 	settings["ck_apitrans"] = false; // 자동 번역 API
 	settings["ck_summary"] = false; // 요약 API 사용
 
-	settings["cb_voice_lang"] = "eng_Latn"; // 음성 언어
-	settings["cb_pctrans_lang"] = "kor_Hang"; // 번역 결과 언어 ( PC )
+	settings["cb_voice_lang"] = DEFULAT_VOICE_LANG; // 음성 언어
+	settings["cb_pctrans_lang"] = DEFULAT_TARGET_LANG; // 번역 결과 언어 ( PC )
 	settings["cb_summary_lang"] = 0; // 요약 언어
 	settings["cb_apitrans_lang"] = "KO"; // 번역 결과 언어 ( API )
 	settings["cb_trans_api"] = 0; // 번역에 사용할 API
@@ -343,26 +428,6 @@ void CSettings::RefreshSettings(HWND hwnd, BOOL isStart)
 	int itemCount;
 	HWND hListBox;
 
-	// 모델 사이즈
-	hListBox = GetDlgItem(hwnd, IDC_COMBO_MODEL_SIZE); // ListBox의 핸들을 가져옵니다.
-	if (hListBox != NULL) {
-		if (isStart) {
-			SendMessage(hListBox, CB_ADDSTRING, 0, (LPARAM)L"large");
-			SendMessage(hListBox, CB_ADDSTRING, 0, (LPARAM)L"medium");
-			SendMessage(hListBox, CB_ADDSTRING, 0, (LPARAM)L"small");
-		}
-
-		if (settings.find("model_size") == settings.end()) settings["model_size"] = DEFULAT_MODEL_SIZE;
-		itemCount = SendMessage(hListBox, CB_GETCOUNT, 0, 0);
-		for (int i = 0; i < itemCount; ++i) {
-			SendMessage(hListBox, CB_GETLBTEXT, (WPARAM)i, (LPARAM)tmp);
-			if (CompareStringWString(settings.value("model_size", ""), (WCHAR*)tmp) == true) {
-				SendMessage(hListBox, CB_SETCURSEL, (WPARAM)i, 0);
-				break;
-			}
-		}
-	}
-
 	// 환경 설정 언어
 	hListBox = GetDlgItem(hwnd, IDC_COMBO_UI_LANG); // ListBox의 핸들을 가져옵니다.
 	if (hListBox != NULL) {
@@ -379,26 +444,11 @@ void CSettings::RefreshSettings(HWND hwnd, BOOL isStart)
 		SendMessage(hListBox, CB_SETCURSEL, settings["ui_lang"].get<int>(), 0); // 두번째 1,0
 	}
 
-	// 처리방식
-	hListBox = GetDlgItem(hwnd, IDC_COMBO_PROC); // ListBox의 핸들을 가져옵니다.
+	// 실행 장치(D2)
+	hListBox = GetDlgItem(hwnd, IDC_COMBO_PROC);
 	if (hListBox != NULL) {
-		if (isStart) {
-			SendMessage(hListBox, CB_ADDSTRING, 0, (LPARAM)L"nvidia float16");
-			SendMessage(hListBox, CB_ADDSTRING, 0, (LPARAM)L"nvidia float32");
-			SendMessage(hListBox, CB_ADDSTRING, 0, (LPARAM)L"amd float16");
-			SendMessage(hListBox, CB_ADDSTRING, 0, (LPARAM)L"amd float32");
-			SendMessage(hListBox, CB_ADDSTRING, 0, (LPARAM)L"CPU");
-		}
-
-		if (settings.find("proc") == settings.end()) settings["proc"] = DEFULAT_PROC;
-		itemCount = SendMessage(hListBox, CB_GETCOUNT, 0, 0);
-		for (int i = 0; i < itemCount; ++i) {
-			SendMessage(hListBox, CB_GETLBTEXT, (WPARAM)i, (LPARAM)tmp);
-			if (CompareStringWString(settings.value("proc", ""), (WCHAR*)tmp) == true) {
-				SendMessage(hListBox, CB_SETCURSEL, (WPARAM)i, 0);
-				break;
-			}
-		}
+		if (isStart) FillCombo(hListBox, kAsrDevices, (int)(sizeof(kAsrDevices) / sizeof(kAsrDevices[0])));
+		SelectComboData(hListBox, settings.value("asr_device", DEFULAT_ASR_DEVICE));
 	}
 
 	// 입력장치
@@ -409,7 +459,7 @@ void CSettings::RefreshSettings(HWND hwnd, BOOL isStart)
 			SendMessage(hListBox, CB_ADDSTRING, 0, (LPARAM)L"mic");
 		}
 		if (settings.find("input_dev") == settings.end()) settings["input_dev"] = DEFULAT_INPUT_DEV;
-		itemCount = SendMessage(hListBox, CB_GETCOUNT, 0, 0);
+		itemCount = static_cast<int>(SendMessage(hListBox, CB_GETCOUNT, 0, 0));
 		for (int i = 0; i < itemCount; ++i) {
 			SendMessage(hListBox, CB_GETLBTEXT, (WPARAM)i, (LPARAM)tmp);
 			if (CompareStringWString(settings.value("input_dev", ""), (WCHAR*)tmp) == true) {
@@ -427,271 +477,24 @@ void CSettings::RefreshSettings(HWND hwnd, BOOL isStart)
 	CheckDlgButton(hwnd, IDC_CHECK_APITRANS, settings["ck_apitrans"].get<bool>() ? BST_CHECKED : BST_UNCHECKED);
 	// 요약 API
 	CheckDlgButton(hwnd, IDC_CHECK_SUMMARY, settings["ck_summary"].get<bool>() ? BST_CHECKED : BST_UNCHECKED);
+	// 환각 필터
+	CheckDlgButton(hwnd, IDC_CHECK_HALLU, settings.value("hallu_filter", true) ? BST_CHECKED : BST_UNCHECKED);
 
-	// 번역 입력 언어
-	hListBox = GetDlgItem(hwnd, IDC_COMBO_VOICE_LANG); // ListBox의 핸들을 가져옵니다.
+	// 음성 언어: 자동 + Cohere 14개
+	hListBox = GetDlgItem(hwnd, IDC_COMBO_VOICE_LANG);
 	if (hListBox != NULL) {
 		if (isStart) {
-			// 언어와 관련 데이터 쌍을 배열로 초기화
-			LanguageData languages[] = {
-				{L"ALL", L"ALL"}, {L"Korean", L"kor_Hang"}, {L"English", L"eng_Latn"},
-				{L"German", L"deu_Latn"}, {L"French", L"fra_Latn"}, {L"Italian", L"ita_Latn"},
-				{L"Arabic", L"kas_Arab"}, {L"Hindi", L"hin_Deva"}, {L"Polish", L"pol_Latn"},
-				{L"Russian", L"rus_Cyrl"}, {L"Turkish", L"tur_Latn"}, {L"Dutch", L"nld_Latn"},
-				{L"Spanish", L"spa_Latn"}, {L"Thai", L"tha_Thai"}, {L"Portuguese", L"por_Latn"},
-				{L"Indonesian", L"ind_Latn"}, {L"Swedish", L"swe_Latn"}, {L"Czech", L"ces_Latn"},
-				{L"Romanian", L"ron_Latn"}, {L"Catalan", L"cat_Latn"}, {L"Hungarian", L"hun_Latn"},
-				{L"Ukrainian", L"ukr_Cyrl"}, {L"Greek", L"ell_Grek"}, {L"Bulgarian", L"bul_Cyrl"},
-				{L"Serbian", L"srp_Cyrl"}, {L"Macedonian", L"mkd_Cyrl"}, {L"Latvian", L"lav_Latn"},
-				{L"Slovenian", L"slv_Latn"}, {L"Galician", L"glg_Latn"}, {L"Danish", L"dan_Latn"},
-				{L"Urdu", L"urd_Arab"}, {L"Slovak", L"slk_Latn"}, {L"Hebrew", L"heb_Hebr"},
-				{L"Finnish", L"fin_Latn"}, {L"Azerbaijani Latn", L"azj_Latn"},
-				{L"Azerbaijani Arab", L"azb_Arab"}, {L"Lithuanian", L"lit_Latn"},
-				{L"Estonian", L"est_Latn"}, {L"Nynorsk", L"nno_Latn"}, {L"Welsh", L"cym_Latn"},
-				{L"Punjabi Guru", L"pan_Guru"}, {L"Basque", L"eus_Latn"},
-				{L"Vietnamese", L"vie_Latn"}, {L"Bengali", L"ben_Beng"}, {L"Nepali", L"npi_Deva"},
-				{L"Marathi", L"mar_Deva"}, {L"Belarusian", L"bel_Cyrl"}, {L"Kazakh", L"kaz_Cyrl"},
-				{L"Armenian", L"hye_Armn"}, {L"Swahili", L"swh_Latn"}, {L"Tamil", L"tam_Taml"},
-				{L"Albanian", L"sqi_Latn"}, {L"Mandarin(TW)", L"zho_Hant"},
-				{L"Cantonese(HK)", L"yue_Hant"}, {L"Mandarin(CN)", L"zho_Hans"},
-				{L"Cantonese(CN)", L"zho_Hant"}, {L"Japanese", L"jpn_Jpan"}
-			};
-
-			// languages 배열을 순회하며 각 언어와 데이터를 hListBox에 추가
-			int lenLang = sizeof(languages) / sizeof(languages[0]);
-			for (int i = 0; i < lenLang; ++i) {
-				// 언어 문자열을 리스트 박스에 추가하고 인덱스를 받음
-				index = SendMessage(hListBox, CB_ADDSTRING, 0, (LPARAM)languages[i].language);
-				// 얻은 인덱스를 사용하여 해당 언어에 관련 데이터 설정
-				SendMessage(hListBox, CB_SETITEMDATA, (WPARAM)index, (LPARAM)languages[i].data);
-			}
+			FillCombo(hListBox, &kVoiceAuto, 1);
+			FillCombo(hListBox, kCohereLangs, kCohereLangCount);
 		}
-
-		itemCount = SendMessage(hListBox, CB_GETCOUNT, 0, 0);
-		for (int i = 0; i < itemCount; ++i) {
-			LPARAM itemData = SendMessage(hListBox, CB_GETITEMDATA, (WPARAM)i, 0);
-			if (CompareStringWString(settings.value("cb_voice_lang", ""), (WCHAR*)itemData) == true) {
-				// 원하는 데이터를 가진 항목을 찾았으므로, 해당 항목을 선택합니다.
-				SendMessage(hListBox, CB_SETCURSEL, (WPARAM)i, 0);
-				break;
-			}
-		}
+		SelectComboData(hListBox, settings.value("cb_voice_lang", DEFULAT_VOICE_LANG));
 	}
 
-	// 번역 결과 언어 ( PC )
-	hListBox = GetDlgItem(hwnd, IDC_COMBO_PCTRANS_LANG); // ListBox의 핸들을 가져옵니다.
+	// 번역 결과 언어 ( PC ): Cohere 14개
+	hListBox = GetDlgItem(hwnd, IDC_COMBO_PCTRANS_LANG);
 	if (hListBox != NULL) {
-		if (isStart) {
-			// 언어와 관련 데이터 쌍을 초기화합니다.
-			LanguageData languages[] = {
-				{L"Korean, Hangul", L"kor_Hang"},
-				{L"English, Latin", L"eng_Latn"},
-				{L"Acehnese, Arabic", L"ace_Arab"},
-				{L"Acehnese, Latin", L"ace_Latn"},
-				{L"Mesopotamian Arabic, Arabic", L"acm_Arab"},
-				{L"Ta'izzi-Adeni Arabic, Arabic", L"acq_Arab"},
-				{L"Tunisian Arabic, Arabic", L"aeb_Arab"},
-				{L"Afrikaans, Latin", L"afr_Latn"},
-				{L"South Arabian Arabic, Arabic", L"ajp_Arab"},
-				{L"Akan, Latin", L"aka_Latn"},
-				{L"Amharic, Ethiopic", L"amh_Ethi"},
-				{L"Levantine Arabic, Arabic", L"apc_Arab"},
-				{L"Standard Arabic, Arabic", L"arb_Arab"},
-				{L"Najdi Arabic, Arabic", L"ars_Arab"},
-				{L"Moroccan Arabic, Arabic", L"ary_Arab"},
-				{L"Egyptian Arabic, Arabic", L"arz_Arab"},
-				{L"Assamese, Bengali", L"asm_Beng"},
-				{L"Asturian, Latin", L"ast_Latn"},
-				{L"Awadhi, Devanagari", L"awa_Deva"},
-				{L"Aymara, Latin", L"ayr_Latn"},
-				{L"South Azerbaijani, Arabic", L"azb_Arab"},
-				{L"North Azerbaijani, Latin", L"azj_Latn"},
-				{L"Bashkir, Cyrillic", L"bak_Cyrl"},
-				{L"Bambara, Latin", L"bam_Latn"},
-				{L"Balinese, Latin", L"ban_Latn"},
-				{L"Belarusian, Cyrillic", L"bel_Cyrl"},
-				{L"Bemba, Latin", L"bem_Latn"},
-				{L"Bengali, Bengali", L"ben_Beng"},
-				{L"Bhojpuri, Devanagari", L"bho_Deva"},
-				{L"Banjar, Arabic", L"bjn_Arab"},
-				{L"Banjar, Latin", L"bjn_Latn"},
-				{L"Tibetan, Tibetan", L"bod_Tibt"},
-				{L"Bosnian, Latin", L"bos_Latn"},
-				{L"Buginese, Latin", L"bug_Latn"},
-				{L"Bulgarian, Cyrillic", L"bul_Cyrl"},
-				{L"Catalan, Latin", L"cat_Latn"},
-				{L"Cebuano, Latin", L"ceb_Latn"},
-				{L"Czech, Latin", L"ces_Latn"},
-				{L"Chakma, Latin", L"cjk_Latn"},
-				{L"Sorani Kurdish, Arabic", L"ckb_Arab"},
-				{L"Crimean Tatar, Latin", L"crh_Latn"},
-				{L"Welsh, Latin", L"cym_Latn"},
-				{L"Danish, Latin", L"dan_Latn"},
-				{L"German, Latin", L"deu_Latn"},
-				{L"Dinka, Latin", L"dik_Latn"},
-				{L"Dyula, Latin", L"dyu_Latn"},
-				{L"Dzongkha, Tibetan", L"dzo_Tibt"},
-				{L"Greek, Greek", L"ell_Grek"},
-				{L"Esperanto, Latin", L"epo_Latn"},
-				{L"Estonian, Latin", L"est_Latn"},
-				{L"Basque, Latin", L"eus_Latn"},
-				{L"Ewe, Latin", L"ewe_Latn"},
-				{L"Faroese, Latin", L"fao_Latn"},
-				{L"Persian (Farsi), Arabic", L"pes_Arab"},
-				{L"Fijian, Latin", L"fij_Latn"},
-				{L"Finnish, Latin", L"fin_Latn"},
-				{L"Fon, Latin", L"fon_Latn"},
-				{L"French, Latin", L"fra_Latn"},
-				{L"Friulian, Latin", L"fur_Latn"},
-				{L"Fulfulde, Latin", L"fuv_Latn"},
-				{L"Scottish Gaelic, Latin", L"gla_Latn"},
-				{L"Irish, Latin", L"gle_Latn"},
-				{L"Galician, Latin", L"glg_Latn"},
-				{L"Guarani, Latin", L"grn_Latn"},
-				{L"Gujarati, Gujarati", L"guj_Gujr"},
-				{L"Haitian Creole, Latin", L"hat_Latn"},
-				{L"Hausa, Latin", L"hau_Latn"},
-				{L"Hebrew, Hebrew", L"heb_Hebr"},
-				{L"Hindi, Devanagari", L"hin_Deva"},
-				{L"Chhattisgarhi, Devanagari", L"hne_Deva"},
-				{L"Croatian, Latin", L"hrv_Latn"},
-				{L"Hungarian, Latin", L"hun_Latn"},
-				{L"Armenian, Armenian", L"hye_Armn"},
-				{L"Igbo, Latin", L"ibo_Latn"},
-				{L"Ilocano, Latin", L"ilo_Latn"},
-				{L"Indonesian, Latin", L"ind_Latn"},
-				{L"Icelandic, Latin", L"isl_Latn"},
-				{L"Italian, Latin", L"ita_Latn"},
-				{L"Javanese, Latin", L"jav_Latn"},
-				{L"Japanese, Japanese (Kana,Kanji)", L"jpn_Jpan"},
-				{L"Kabyle, Latin", L"kab_Latn"},
-				{L"Kachin, Latin", L"kac_Latn"},
-				{L"Kamba, Latin", L"kam_Latn"},
-				{L"Kannada, Kannada", L"kan_Knda"},
-				{L"Kashmiri (Arabic), Arabic", L"kas_Arab"},
-				{L"Kashmiri (Devanagari), Devanagari", L"kas_Deva"},
-				{L"Georgian, Georgian", L"kat_Geor"},
-				{L"Kazakh, Cyrillic", L"kaz_Cyrl"},
-				{L"Kabiyè, Latin", L"kbp_Latn"},
-				{L"Cape Verdean Creole, Latin", L"kea_Latn"},
-				{L"Khmer, Khmer", L"khm_Khmr"},
-				{L"Kikuyu, Latin", L"kik_Latn"},
-				{L"Kinyarwanda, Latin", L"kin_Latn"},
-				{L"Kyrgyz, Cyrillic", L"kir_Cyrl"},
-				{L"Kimbundu, Latin", L"kmb_Latn"},
-				{L"Kongo, Latin", L"kon_Latn"},
-				{L"Northern Kurdish, Latin", L"kmr_Latn"},
-				{L"Lao, Lao", L"lao_Laoo"},
-				{L"Latin, Latin", L"lat_Latn"},
-				{L"Latvian, Latin", L"lav_Latn"},
-				{L"Limburgish, Latin", L"lim_Latn"},
-				{L"Lingala, Latin", L"lin_Latn"},
-				{L"Lithuanian, Latin", L"lit_Latn"},
-				{L"Lombard, Latin", L"lmo_Latn"},
-				{L"Luxembourgish, Latin", L"ltz_Latn"},
-				{L"Luba-Lulua, Latin", L"lua_Latn"},
-				{L"Ganda, Latin", L"lug_Latn"},
-				{L"Luo, Latin", L"luo_Latn"},
-				{L"Mizo, Latin", L"lus_Latn"},
-				{L"Malayalam, Malayalam", L"mal_Mlym"},
-				{L"Marathi, Devanagari", L"mar_Deva"},
-				{L"Macedonian, Cyrillic", L"mkd_Cyrl"},
-				{L"Malagasy, Latin", L"mlg_Latn"},
-				{L"Maltese, Latin", L"mlt_Latn"},
-				{L"Manipuri, Bengali", L"mni_Beng"},
-				{L"Mossi, Latin", L"mos_Latn"},
-				{L"Maori, Latin", L"mri_Latn"},
-				{L"Burmese, Myanmar", L"mya_Mymr"},
-				{L"Dutch, Latin", L"nld_Latn"},
-				{L"Nynorsk, Latin", L"nno_Latn"},
-				{L"Bokmål, Latin", L"nob_Latn"},
-				{L"Nepali (Individual), Devanagari", L"npi_Deva"},
-				{L"Northern Sotho, Latin", L"nso_Latn"},
-				{L"Chichewa, Latin", L"nya_Latn"},
-				{L"Occitan, Latin", L"oci_Latn"},
-				{L"Oriya, Oriya", L"ory_Orya"},
-				{L"Pangasinan, Latin", L"pag_Latn"},
-				{L"Punjabi (Gurmukhi), Gurmukhi", L"pan_Guru"},
-				{L"Papiamento, Latin", L"pap_Latn"},
-				{L"Polish, Latin", L"pol_Latn"},
-				{L"Portuguese, Latin", L"por_Latn"},
-				{L"Dari, Arabic", L"prs_Arab"},
-				{L"Southern Pashto, Arabic", L"pbt_Arab"},
-				{L"Quechua, Latin", L"quy_Latn"},
-				{L"Romanian, Latin", L"ron_Latn"},
-				{L"Rundi, Latin", L"run_Latn"},
-				{L"Russian, Cyrillic", L"rus_Cyrl"},
-				{L"Sango, Latin", L"sag_Latn"},
-				{L"Sanskrit, Devanagari", L"san_Deva"},
-				{L"Santali, Bengali", L"sat_Beng"},
-				{L"Sicilian, Latin", L"scn_Latn"},
-				{L"Shan, Myanmar", L"shn_Mymr"},
-				{L"Sinhala, Sinhala", L"sin_Sinh"},
-				{L"Slovak, Latin", L"slk_Latn"},
-				{L"Slovenian, Latin", L"slv_Latn"},
-				{L"Samoan, Latin", L"smo_Latn"},
-				{L"Shona, Latin", L"sna_Latn"},
-				{L"Sindhi, Arabic", L"snd_Arab"},
-				{L"Somali, Latin", L"som_Latn"},
-				{L"Sotho, Latin", L"sot_Latn"},
-				{L"Spanish, Latin", L"spa_Latn"},
-				{L"Sardinian, Latin", L"srd_Latn"},
-				{L"Serbian, Cyrillic", L"srp_Cyrl"},
-				{L"Swati, Latin", L"ssw_Latn"},
-				{L"Sundanese, Latin", L"sun_Latn"},
-				{L"Swedish, Latin", L"swe_Latn"},
-				{L"Swahili, Latin", L"swh_Latn"},
-				{L"Silesian, Latin", L"szl_Latn"},
-				{L"Tamil, Tamil", L"tam_Taml"},
-				{L"Tatar, Cyrillic", L"tat_Cyrl"},
-				{L"Telugu, Telugu", L"tel_Telu"},
-				{L"Tajik, Cyrillic", L"tgk_Cyrl"},
-				{L"Tagalog, Latin", L"tgl_Latn"},
-				{L"Thai, Thai", L"tha_Thai"},
-				{L"Tigrinya, Ethiopic", L"tir_Ethi"},
-				{L"Tok Pisin, Latin", L"tpi_Latn"},
-				{L"Tswana, Latin", L"tsn_Latn"},
-				{L"Tsonga, Latin", L"tso_Latn"},
-				{L"Turkmen, Latin", L"tuk_Latn"},
-				{L"Turkish, Latin", L"tur_Latn" },
-				{ L"Twi, Latin", L"twi_Latn" },
-				{ L"Uighur, Arabic", L"uig_Arab" },
-				{ L"Ukrainian, Cyrillic", L"ukr_Cyrl" },
-				{ L"Urdu, Arabic", L"urd_Arab" },
-				{ L"Uzbek, Latin", L"uzb_Latn" },
-				{ L"Venetian, Latin", L"vec_Latn" },
-				{ L"Vietnamese, Latin", L"vie_Latn" },
-				{ L"Waray, Latin", L"war_Latn" },
-				{ L"Wolof, Latin", L"wol_Latn" },
-				{ L"Xhosa, Latin", L"xho_Latn" },
-				{ L"Eastern Yiddish, Hebrew", L"ydd_Hebr" },
-				{ L"Yoruba, Latin", L"yor_Latn" },
-				{ L"Cantonese (Traditional), Traditional Chinese", L"yue_Hant" },
-				{ L"Chinese (Simplified), Simplified Chinese", L"zho_Hans" },
-				{ L"Chinese (Traditional), Traditional Chinese", L"zho_Hant" },
-				{ L"Zulu, Latin", L"zul_Latn" }
-			};
-
-			// languages 배열을 순회하며 각 언어와 데이터를 hListBox에 추가
-			int lenLang = sizeof(languages) / sizeof(languages[0]);
-			for (int i = 0; i < lenLang; ++i) {
-				// 언어 문자열을 리스트 박스에 추가하고 인덱스를 받음
-				index = SendMessage(hListBox, CB_ADDSTRING, 0, (LPARAM)languages[i].language);
-				// 얻은 인덱스를 사용하여 해당 언어에 관련 데이터 설정
-				SendMessage(hListBox, CB_SETITEMDATA, (WPARAM)index, (LPARAM)languages[i].data);
-			}
-		}
-
-		//SendMessage(hListBox, CB_SETCURSEL, settings["cb_pctrans_lang"].get<int>(), 0); // 두번째 1,0
-		itemCount = SendMessage(hListBox, CB_GETCOUNT, 0, 0);
-		for (int i = 0; i < itemCount; ++i) {
-			LPARAM itemData = SendMessage(hListBox, CB_GETITEMDATA, (WPARAM)i, 0);
-			if (CompareStringWString(settings.value("cb_pctrans_lang", ""), (WCHAR*)itemData) == true) {
-				// 원하는 데이터를 가진 항목을 찾았으므로, 해당 항목을 선택합니다.
-				SendMessage(hListBox, CB_SETCURSEL, (WPARAM)i, 0);
-				break;
-			}
-		}
+		if (isStart) FillCombo(hListBox, kCohereLangs, kCohereLangCount);
+		SelectComboData(hListBox, settings.value("cb_pctrans_lang", DEFULAT_TARGET_LANG));
 	}
 
 	// 번역 결과 언어 ( API ) 
@@ -699,12 +502,12 @@ void CSettings::RefreshSettings(HWND hwnd, BOOL isStart)
 	if (hListBox != NULL) {
 		if (isStart) {
 			for (int i = 0; i < 32; i++) {
-				index = SendMessage(hListBox, CB_ADDSTRING, 0, (LPARAM)langArr[i][0]);
+				index = static_cast<int>(SendMessage(hListBox, CB_ADDSTRING, 0, (LPARAM)langArr[i][0]));
 				SendMessage(hListBox, CB_SETITEMDATA, (WPARAM)index, (LPARAM)langArr[i][1]);
 			}
 		}
 
-		itemCount = SendMessage(hListBox, CB_GETCOUNT, 0, 0);
+		itemCount = static_cast<int>(SendMessage(hListBox, CB_GETCOUNT, 0, 0));
 		for (int i = 0; i < itemCount; ++i) {
 			LPARAM itemData = SendMessage(hListBox, CB_GETITEMDATA, (WPARAM)i, 0);
 			if (CompareStringWString(settings.value("cb_apitrans_lang", ""), (WCHAR*)itemData) == true) {
@@ -822,6 +625,9 @@ void CSettings::ReadSettings(const std::string& filePath) {
 		// 추가 인자 확인
 		if (settings.find("transparent") == settings.end()) settings["transparent"] = DEFULAT_TRANSPARENT;
 		if (settings.find("bg_color") == settings.end()) settings["bg_color"] = DEFULAT_BG_COLOR;
+
+		// 옛 값 변환(TASK_12 결정 5): 바뀌었으면 바로 저장
+		if (MigrateSettings()) SaveSimpleSettings();
 	}
 	else {
 		DefaultJson();
@@ -900,16 +706,18 @@ INT_PTR CSettings::DialogProc(HWND hwndDlg, UINT uMsg, WPARAM wParam, LPARAM lPa
 		switch (wmId)
 		{
 		case IDCANCEL: // 취소
-			EndDialog(hwndDlg, LOWORD(wParam));
+			DestroyWindow(hwndDlg);   // 모덜리스 창: EndDialog 는 숨기기만 해 열 때마다 창이 쌓임
 			m_hDlg = NULL;
 			RealTrans::GetInstance()->SetSettingStatus(false);
 			return (INT_PTR)TRUE;
 		case IDSUPPLY: // 저장 및 종료
 			SaveSettings(hwndDlg, "config.json");
 			RealTrans::GetInstance()->SetNemoViewerConfig();
-			EndDialog(hwndDlg, LOWORD(wParam));
+			DestroyWindow(hwndDlg);   // 모덜리스 창: EndDialog 는 숨기기만 해 열 때마다 창이 쌓임
 			m_hDlg = NULL;
 			RealTrans::GetInstance()->SetSettingStatus(false);
+			// 엔진에 반영(장치·정밀도는 재시작 없이 재로드, 필요한 모델이 없으면 받기 창)
+			BgJob::GetInstance()->ApplySettings(RealTrans::GetInstance()->GetHwnd());
 			return (INT_PTR)TRUE;
 		case ID_INIT: // 초기화
 			if (wmEvent == BN_CLICKED)
@@ -930,27 +738,13 @@ INT_PTR CSettings::DialogProc(HWND hwndDlg, UINT uMsg, WPARAM wParam, LPARAM lPa
 				// 필요한 처리를 여기에 구현
 			}
 			break;
-		case IDC_COMBO_MODEL_SIZE:
-		case IDC_COMBO_PROC:
-		case IDC_COMBO_INPUT_DEV:
-			if (wmEvent == CBN_SELCHANGE) {
-				// 콤보박스 선택 변경 처리
-				TCHAR szLoadedString[256];
-				TCHAR szLoadedStringALERT[256];
-
-				HINSTANCE hInst = GetModuleHandle(NULL);
-				LoadStringW(hInst, IDS_ALERT, szLoadedStringALERT, 256);
-				if (LoadStringW(hInst, IDS_MODEL_CHANGE_WARNING, szLoadedString, 256) > 0) {
-					MessageBox(hwndDlg, szLoadedString, szLoadedStringALERT, MB_OK | MB_ICONWARNING);
-				}
-			}
-			break;
+		// 실행 장치·음성인식 정밀도·입력 장치는 저장 때 재시작 없이 반영(TASK_12) — 재시작 안내 없음
 
 		}
 	}
 	break;
 	case WM_CLOSE:
-		EndDialog(hwndDlg, 0);
+		DestroyWindow(hwndDlg);   // 모덜리스 창: EndDialog 는 숨기기만 해 열 때마다 창이 쌓임
 		m_hDlg = NULL;
 		RealTrans::GetInstance()->SetSettingStatus(false);
 		return (INT_PTR)TRUE;

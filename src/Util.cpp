@@ -1,5 +1,7 @@
 ﻿#include "Util.h"
 #include <tchar.h>
+#include <cstdio>
+#include <mutex>
 
 // HEX 색상 코드를 COLORREF로 변환
 COLORREF HexToCOLORREF(const std::string& hexCode) {
@@ -48,4 +50,47 @@ void TRACE(const CHAR* format, ...)
 
     OutputDebugStringW(wBuf);
     delete[] wBuf;
+}
+
+namespace {
+constexpr wchar_t kAppLogFile[] = L"realtrans.log";
+constexpr char kUtf8Bom[] = "\xEF\xBB\xBF";
+std::mutex g_logMutex;
+}
+
+void AppLog(const std::wstring& line)
+{
+    SYSTEMTIME t;
+    GetLocalTime(&t);
+    wchar_t stamp[64];
+    swprintf_s(stamp, L"%04d-%02d-%02d %02d:%02d:%02d.%03d ", t.wYear, t.wMonth, t.wDay, t.wHour, t.wMinute, t.wSecond, t.wMilliseconds);
+    const std::wstring full = std::wstring(stamp) + line + L"\r\n";
+    OutputDebugStringW(full.c_str());
+
+    wchar_t exe[MAX_PATH * 4];
+    const DWORD n = GetModuleFileNameW(nullptr, exe, MAX_PATH * 4);
+    std::wstring path(exe, n);
+    path = path.substr(0, path.find_last_of(L"\\/") + 1) + kAppLogFile;
+
+    const int bytes = WideCharToMultiByte(CP_UTF8, 0, full.c_str(), (int)full.size(), nullptr, 0, nullptr, nullptr);
+    std::string utf8((size_t)bytes, '\0');
+    WideCharToMultiByte(CP_UTF8, 0, full.c_str(), (int)full.size(), &utf8[0], bytes, nullptr, nullptr);
+
+    std::lock_guard<std::mutex> lock(g_logMutex);
+    FILE* f = nullptr;
+    const bool isNew = GetFileAttributesW(path.c_str()) == INVALID_FILE_ATTRIBUTES;
+    if (_wfopen_s(&f, path.c_str(), L"ab") != 0 || f == nullptr) return;
+    if (isNew) fwrite(kUtf8Bom, 1, 3, f);
+    fwrite(utf8.data(), 1, utf8.size(), f);
+    fclose(f);
+}
+
+std::wstring Utf8ToWide(const std::string& utf8)
+{
+    if (utf8.empty()) return std::wstring();
+    const int n = MultiByteToWideChar(CP_UTF8, 0, utf8.data(), (int)utf8.size(), nullptr, 0);
+    if (n <= 0) return std::wstring();
+    std::wstring w((size_t)n, L' ');
+    MultiByteToWideChar(CP_UTF8, 0, utf8.data(), (int)utf8.size(), &w[0], n);
+    return w;
 }

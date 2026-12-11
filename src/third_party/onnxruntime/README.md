@@ -1,0 +1,1 @@
+﻿ONNX Runtime 1.32.0 공식 GitHub 릴리스 onnxruntime-win-x64-gpu_cuda13-1.32.0.zip (https://github.com/microsoft/onnxruntime/releases/tag/v1.32.0, sha256 caa79b62...0f2351), CUDA 13 / cuDNN 9, include + lib(dll·lib, pdb·TensorRT 제외).

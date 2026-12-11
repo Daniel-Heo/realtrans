@@ -68,6 +68,7 @@ public:
     // 현재 실행 경로 설정
     void SetExecutePath();
     std::string GetExecutePath() { return m_strExecutePath;  }
+    HWND GetHwnd() const { return m_hWnd; }
 
     // Summary 관련
     void SetSummaryFont();

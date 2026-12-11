@@ -11,6 +11,7 @@
 #include "json.hpp"
 #include "RealTrans.h"
 #include "Util.h"
+#include "BgJob.h"
 
 using json = nlohmann::json;
 
@@ -83,10 +84,10 @@ void CDlgTrans::InitDialogControls() {
 
 	// 설정값이 없을 경우 기본값 설정 : config.json이 있는 상태에서 default 값이 없으면 이 루틴이 필요함.
 	if (settings.value("txt_trans_src", "") == "") {
-		settings["txt_trans_src"] = "eng_Latn";
+		settings["txt_trans_src"] = "en";
 	}
 	if (settings.value("txt_trans_tgt", "") == "") {
-		settings["txt_trans_tgt"] = "kor_Hang";
+		settings["txt_trans_tgt"] = "ko";
 	}
 
 	LoadString(hInstance, IDS_TRANSLATE, buffer, 256);
@@ -139,37 +140,15 @@ void CDlgTrans::InitDialogControls() {
 		m_hwnd, (HMENU)IDC_BTN_SAVE_FILE, GetModuleHandle(nullptr), nullptr
 	);
 
-	// 언어와 관련 데이터 쌍을 배열로 초기화
-	LanguageData languages[] = {
-		{L"Korean", L"kor_Hang"}, {L"English", L"eng_Latn"},
-		{L"German", L"deu_Latn"}, {L"French", L"fra_Latn"}, {L"Italian", L"ita_Latn"},
-		{L"Arabic", L"kas_Arab"}, {L"Hindi", L"hin_Deva"}, {L"Polish", L"pol_Latn"},
-		{L"Russian", L"rus_Cyrl"}, {L"Turkish", L"tur_Latn"}, {L"Dutch", L"nld_Latn"},
-		{L"Spanish", L"spa_Latn"}, {L"Thai", L"tha_Thai"}, {L"Portuguese", L"por_Latn"},
-		{L"Indonesian", L"ind_Latn"}, {L"Swedish", L"swe_Latn"}, {L"Czech", L"ces_Latn"},
-		{L"Romanian", L"ron_Latn"}, {L"Catalan", L"cat_Latn"}, {L"Hungarian", L"hun_Latn"},
-		{L"Ukrainian", L"ukr_Cyrl"}, {L"Greek", L"ell_Grek"}, {L"Bulgarian", L"bul_Cyrl"},
-		{L"Serbian", L"srp_Cyrl"}, {L"Macedonian", L"mkd_Cyrl"}, {L"Latvian", L"lav_Latn"},
-		{L"Slovenian", L"slv_Latn"}, {L"Galician", L"glg_Latn"}, {L"Danish", L"dan_Latn"},
-		{L"Urdu", L"urd_Arab"}, {L"Slovak", L"slk_Latn"}, {L"Hebrew", L"heb_Hebr"},
-		{L"Finnish", L"fin_Latn"}, {L"Azerbaijani Latn", L"azj_Latn"},
-		{L"Azerbaijani Arab", L"azb_Arab"}, {L"Lithuanian", L"lit_Latn"},
-		{L"Estonian", L"est_Latn"}, {L"Nynorsk", L"nno_Latn"}, {L"Welsh", L"cym_Latn"},
-		{L"Punjabi Guru", L"pan_Guru"}, {L"Basque", L"eus_Latn"},
-		{L"Vietnamese", L"vie_Latn"}, {L"Bengali", L"ben_Beng"}, {L"Nepali", L"npi_Deva"},
-		{L"Marathi", L"mar_Deva"}, {L"Belarusian", L"bel_Cyrl"}, {L"Kazakh", L"kaz_Cyrl"},
-		{L"Armenian", L"hye_Armn"}, {L"Swahili", L"swh_Latn"}, {L"Tamil", L"tam_Taml"},
-		{L"Albanian", L"sqi_Latn"}, {L"Mandarin(TW)", L"zho_Hant"},
-		{L"Cantonese(HK)", L"yue_Hant"}, {L"Mandarin(CN)", L"zho_Hans"},
-		{L"Cantonese(CN)", L"zho_Hant"}, {L"Japanese", L"jpn_Jpan"}
-	};
-	int lenLang = sizeof(languages) / sizeof(languages[0]);
+	// 언어: Cohere 14개(번역 목표 언어와 같은 목록, TASK_12)
+	const LanguageData* languages = kCohereLangs;
+	const int lenLang = kCohereLangCount;
 
 	// 원본 텍스트 박스
 	HWND hListBox = GetDlgItem(m_hwnd, IDC_CB_SRCLANG);
 	if (hListBox != NULL) {
 		for (int i = 0; i < lenLang; ++i) {
-			index = SendMessage(hListBox, CB_ADDSTRING, 0, (LPARAM)languages[i].language);
+			index = static_cast<int>(SendMessage(hListBox, CB_ADDSTRING, 0, (LPARAM)languages[i].language));
 			SendMessage(hListBox, CB_SETITEMDATA, (WPARAM)index, (LPARAM)languages[i].data);
 			if (CompareStringWString(settings.value("txt_trans_src", ""), (WCHAR*)languages[i].data)) {
 				// 원하는 데이터를 가진 항목을 찾았으므로, 해당 항목을 선택합니다.
@@ -182,7 +161,7 @@ void CDlgTrans::InitDialogControls() {
 	hListBox = GetDlgItem(m_hwnd, IDC_CB_TGTLANG);
 	if (hListBox != NULL) {
 		for (int i = 0; i < lenLang; ++i) {
-			index = SendMessage(hListBox, CB_ADDSTRING, 0, (LPARAM)languages[i].language);
+			index = static_cast<int>(SendMessage(hListBox, CB_ADDSTRING, 0, (LPARAM)languages[i].language));
 			SendMessage(hListBox, CB_SETITEMDATA, (WPARAM)index, (LPARAM)languages[i].data);
 			if (CompareStringWString(settings.value("txt_trans_tgt", ""), (WCHAR*)languages[i].data)) {
 				// 원하는 데이터를 가진 항목을 찾았으므로, 해당 항목을 선택합니다.
@@ -510,7 +489,7 @@ BOOL CDlgTrans::WndProc(HWND hwndDlg, UINT uMsg, WPARAM wParam, LPARAM lParam) {
 		case IDC_CB_SRCLANG:
 			if (wmEvent == CBN_SELCHANGE) {
 				// 콤보박스에서 선택한 항목의 인덱스를 가져옵니다.
-				int nSel = SendMessage((HWND)lParam, CB_GETCURSEL, 0, 0);
+				int nSel = static_cast<int>(SendMessage((HWND)lParam, CB_GETCURSEL, 0, 0));
 				// 콤보박스에서 선택한 항목의 데이터를 가져옵니다.
 				LRESULT itemData = SendMessage((HWND)lParam, CB_GETITEMDATA, nSel, 0);
 				if (itemData != CB_ERR) {
@@ -523,7 +502,7 @@ BOOL CDlgTrans::WndProc(HWND hwndDlg, UINT uMsg, WPARAM wParam, LPARAM lParam) {
 		case IDC_CB_TGTLANG:
 			if (wmEvent == CBN_SELCHANGE) {
 				// 콤보박스에서 선택한 항목의 인덱스를 가져옵니다.
-				int nSel = SendMessage((HWND)lParam, CB_GETCURSEL, 0, 0);
+				int nSel = static_cast<int>(SendMessage((HWND)lParam, CB_GETCURSEL, 0, 0));
 				// 콤보박스에서 선택한 항목의 데이터를 가져옵니다.
 				LRESULT itemData = SendMessage((HWND)lParam, CB_GETITEMDATA, nSel, 0);
 				if (itemData != CB_ERR) {
@@ -687,7 +666,7 @@ BOOL CDlgTrans::OutputFile()
 	std::wstring wstrFileName = strFileName;
 
 	// rich2의 텍스트를 가져온다.
-	int text_length = SendMessage(hRich2, WM_GETTEXTLENGTH, 0, 0); // 텍스트 길이 가져오기
+	int text_length = static_cast<int>(SendMessage(hRich2, WM_GETTEXTLENGTH, 0, 0)); // 텍스트 길이 가져오기
 	WCHAR* pBuf = new WCHAR[text_length + 1];
 	SendMessage(hRich2, WM_GETTEXT, text_length + 1, (LPARAM)pBuf);
 	std::string strOut = WCHARToString(pBuf);
@@ -719,44 +698,21 @@ BOOL CDlgTrans::InputFile()
 	return TRUE;
 }
 
-// 번역을 수행하는 함수
+// 번역을 수행하는 함수: 엔진 작업 스레드에 파일 번역 요청(결과는 SetTransResult, 진행률은 ProgressBar)
 void CDlgTrans::Translate(std::string& strOut, std::string& srcLang, std::string& tgtLang) {
-	std::string strFileName = RealTrans::GetInstance()->GetExecutePath() + "translate.txt";
-	std::ofstream outFile(strFileName);
-	outFile << srcLang << " -> " << tgtLang << std::endl;
-	outFile << strOut;
-	outFile.close();
+	// GetText 의 변환 결과 끝 NUL 제거
+	while (!strOut.empty() && strOut.back() == '\0') strOut.pop_back();
+	if (!BgJob::GetInstance()->TranslateFile(strOut, tgtLang)) {
+		ProgressBar(100);
+		WCHAR buffer[256];
+		LoadString(hInstance, IDS_ENGINE_NOT_READY, buffer, 256);
+		Alert(buffer);
+	}
 }
 
-void CDlgTrans::CheckTransFile() {
-	// 파일을 읽어들인다.
-	std::string strFileName = RealTrans::GetInstance()->GetExecutePath() + "translate_out.txt";
-	std::ifstream inFile(strFileName);
-	// 파일이 없으면 리턴
-	if (!inFile.is_open()) {
-		return;
+// 파일 번역 결과(UTF-8)를 오른쪽 창에 쓴다
+void CDlgTrans::SetTransResult(const std::string& textUtf8) {
+	if (hRich2 != NULL) {
+		ReplaceText(hRich2, Utf8ToWide(textUtf8));
 	}
-
-	SETTEXTEX st;
-	st.flags = ST_DEFAULT; // 기본 설정 사용
-	st.codepage = 1200;    // UTF-16LE 코드 페이지
-	DWORD start = 0, end = 0;
-
-	// 파일을 읽어들인다.
-	std::string strTmp;
-	while (std::getline(inFile, strTmp)) {
-		// rich2에 텍스트를 쓴다.
-		if (hRich2 != NULL) {
-			SendMessage(hRich2, EM_SETSEL, (WPARAM)-1, (LPARAM)-1);
-
-			// 커서 위치(현재 선택의 끝)를 얻습니다.
-			SendMessage(hRich2, EM_GETSEL, (WPARAM)&start, (LPARAM)&end);
-			SendMessage(hRich2, EM_REPLACESEL, (WPARAM)&st, (LPARAM)StringToWString(strTmp).c_str());
-		}
-	}
-	// 파일을 닫는다.
-	inFile.close();
-
-	// 파일을 삭제한다.
-	remove(strFileName.c_str());
 }

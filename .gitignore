@@ -6,3 +6,40 @@ release.bat
 
 # 폴더
 변경파일들
+
+# realtrans 3.0(C++ 엔진): 모델·큰 DLL·작업 산출물은 저장소에 넣지 않는다
+*.onnx
+*.onnx_data
+*.onnx.data
+src/third_party/**/*.dll
+__pycache__/
+.pgold/
+signals/
+tmp13/
+tmp16/
+zip/
+tools/
+docs/
+test/
+*.zip
+release/
+test/cohere_onnx/
+test/ort_hy_*/
+test/copy_rt_*/
+test/한글경로/
+test/**/out/
+test/**/out_*/
+test/**/bin/
+test/**/*.log
+*.exe
+*.obj
+*.pdb
+*.ilk
+test/**/bin_*/
+test/**/obj/
+test/**/obj_*/
+test/**/*.dll
+test/cpp_mt/cfg/
+test/*prof*.json
+*.iobj
+*.ipdb

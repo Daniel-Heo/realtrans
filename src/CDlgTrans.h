@@ -49,7 +49,7 @@ public:
     void Destroy();
 
     void Translate(std::string& strOut, std::string& srcLang, std::string& tgtLang);
-    void CheckTransFile();
+    void SetTransResult(const std::string& textUtf8);
     void ReplaceText(HWND hEdit, std::wstring txt);
 
     // 파일로 텍스트 입력 : txt, pdf

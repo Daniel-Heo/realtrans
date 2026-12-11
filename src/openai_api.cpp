@@ -145,10 +145,11 @@ void RequestOpenAIChat(const std::string& req, std::wstring& strOut, const std::
 	//std::cout << "b size: " << body.size() << std::endl;
 	//return;
 
+	const DWORD bodyLen = static_cast<DWORD>(body.size());
 	BOOL bResults = WinHttpSendRequest(hRequest,
 		headers.c_str(), -1,
-		(LPVOID)body.c_str(), body.size(),
-		body.size(),
+		(LPVOID)body.c_str(), bodyLen,
+		bodyLen,
 		0);
 
 	// 응답 받기

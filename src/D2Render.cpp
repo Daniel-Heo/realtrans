@@ -414,7 +414,7 @@ void D2Render::GetFont(std::wstring& fontName, int& fontSize, bool& bold, bool& 
 }
 
 int D2Render::GetFontSize() {
-    return m_fontSize;
+    return static_cast<int>(m_fontSize);  // m_fontSize는 int로만 설정됨
 }
 
 void D2Render::SetSpacing(int spacing) {
@@ -602,7 +602,7 @@ void D2Render::FillSolidRect(const D2D1_RECT_F& rect, COLORREF color) {
 }
 
 void D2Render::DrawEditText(float x, float y, const D2D1_RECT_F* clipRect, const wchar_t* text, size_t length, bool isOld) {
-    DrawEditText(x, y, clipRect, text, length, false, 0, length - 1, isOld);
+    DrawEditText(x, y, clipRect, text, length, false, 0, static_cast<int>(length) - 1, isOld);
 }
 
 void D2Render::DrawEditText(float x, float y, const D2D1_RECT_F* clipRect, const wchar_t* text,

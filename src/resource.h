@@ -13,7 +13,6 @@
 #define IDS_TRANSLATE                   106
 #define IDI_SMALL                       108
 #define IDC_REALTRANS                   109
-#define IDC_TEXT_MODEL_SIZE             110
 #define IDC_TEXT_MODEL_SIZE2            111
 #define IDC_TEXT_MODEL_SIZE3            112
 #define IDC_TEXT_SEL_VLANG21            113
@@ -81,7 +80,6 @@
 #define IDC_COMBO_TRANS_API             1051
 #define IDC_CHECK_SUMMARY               1052
 #define IDC_TEXT_SEL_VLANG17            1053
-#define IDC_COMBO_MODEL_SIZE            1054
 #define IDC_EDIT_TRANS_API_KEY          1055
 #define IDC_EDIT_SUMMARY_API_KEY        1056
 #define IDC_COMBO_INPUT_DEV             1057
@@ -96,6 +94,17 @@
 #define IDC_STATIC                      1067
 #define IDC_STATIC3                      1068
 #define IDC_STATIC4                      1069
+#define IDS_DL_TITLE                    201
+#define IDS_DL_CONFIRM                  202
+#define IDS_DL_PROGRESS                 203
+#define IDS_DL_FAILED                   204
+#define IDS_DL_NOSOURCE                 205
+#define IDS_DL_CANCELLED                206
+#define IDS_DL_CANCEL                   207
+#define IDS_DL_SKIPPED                  208
+#define IDS_DL_LISTING                  209
+#define IDS_ENGINE_NOT_READY            210
+#define IDC_CHECK_HALLU                 1070
 
 // Next default values for new objects
 // 
@@ -104,7 +113,7 @@
 #define _APS_NO_MFC                     1
 #define _APS_NEXT_RESOURCE_VALUE        140
 #define _APS_NEXT_COMMAND_VALUE         32771
-#define _APS_NEXT_CONTROL_VALUE         1070
+#define _APS_NEXT_CONTROL_VALUE         1071
 #define _APS_NEXT_SYMED_VALUE           1159
 #endif
 #endif

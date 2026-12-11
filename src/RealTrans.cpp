@@ -302,7 +302,24 @@ BOOL RealTrans::InitInstance(HINSTANCE hInstance, int nCmdShow) {
 }
 
 // 메인 애플리케이션 실행
+// 실시간 처리용 프로세스 설정: 부모에게서 '보통 이하' 우선순위를 물려받았으면 보통으로,
+// 효율 모드(EcoQoS 실행 속도 제한) 해제 — 백그라운드에서도 음성인식·번역 속도 유지
+static void SetRealtimeProcessPolicy() {
+    HANDLE h = GetCurrentProcess();
+    const DWORD cls = GetPriorityClass(h);
+    if (cls == BELOW_NORMAL_PRIORITY_CLASS || cls == IDLE_PRIORITY_CLASS) {
+        SetPriorityClass(h, NORMAL_PRIORITY_CLASS);
+    }
+    PROCESS_POWER_THROTTLING_STATE st{};
+    st.Version = PROCESS_POWER_THROTTLING_CURRENT_VERSION;
+    st.ControlMask = PROCESS_POWER_THROTTLING_EXECUTION_SPEED;
+    st.StateMask = 0;
+    SetProcessInformation(h, ProcessPowerThrottling, &st, sizeof(st));
+}
+
 int RealTrans::Run(HINSTANCE hInstance, HINSTANCE hPrevInstance, LPWSTR lpCmdLine, int nCmdShow) {
+    SetRealtimeProcessPolicy();
+
     // 경로 설정
     SetExecutePath();
 
@@ -354,6 +371,9 @@ int RealTrans::Run(HINSTANCE hInstance, HINSTANCE hPrevInstance, LPWSTR lpCmdLin
 
     // 타이머 실행
     m_pBgJob->RunTimer();
+
+    // 음성인식·번역 엔진 시작(필요한 모델이 없으면 받기 창, 엔진 로드는 작업 스레드에서)
+    m_pBgJob->StartPipeline(m_hWnd);
 
     MSG msg;
 
@@ -463,15 +483,9 @@ LRESULT RealTrans::WndProc(HWND hWnd, UINT message, WPARAM wParam, LPARAM lParam
             if (m_pViewer) {
                 m_pViewer->SetMenuState(m_bStopMenu);
             }
-            // json 파일로 저장
-            if (m_bStopMenu == TRUE) {
-                CSettings::GetInstance()->MakeChildCmd("xx", "xx");
-            }
-            else {
-                std::string tgt_lang;
-                if (settings["ck_pctrans"] == true) tgt_lang = settings["cb_pctrans_lang"];
-                else tgt_lang = "xx";
-                CSettings::GetInstance()->MakeChildCmd(settings["cb_voice_lang"], tgt_lang);
+            // 일시정지/재개: 캡처·VAD만 멈춘다(모델 유지, 재개 때 VAD 새로 시작)
+            if (m_pBgJob) {
+                m_pBgJob->SetPaused(m_bStopMenu == TRUE);
             }
         }
         else if (pt.x > 0 && pt.x < 34 && pt.y > 113 && pt.y < 140) {
@@ -595,7 +609,10 @@ LRESULT RealTrans::WndProc(HWND hWnd, UINT message, WPARAM wParam, LPARAM lParam
     } break;
     case WM_CLOSE:
     case WM_DESTROY:
-        CSettings::GetInstance()->MakeChildCmd("exit", "exit");
+        // 엔진 정지: 파이프라인 정지(스레드 join) → 엔진 해제
+        if (m_pBgJob) {
+            m_pBgJob->Shutdown();
+        }
         // COM 해제
         CoUninitialize();
         // 종료 플래그 설정

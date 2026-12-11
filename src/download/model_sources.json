@@ -1,0 +1,33 @@
+{
+    "_comment": "모델 이름 -> Hugging Face 저장소(repo)·커밋(rev, 고정)·받을 파일 패턴(files, '*' '?')·저장 폴더(folder, models\\ 아래)·여유 용량(reserve_bytes, 선택). 배포 때 repo/rev만 바꾼다(D12).",
+    "models": {
+        "cohere_tokenizer": {
+            "repo": "CohereLabs/cohere-transcribe-2.0",
+            "rev": "48365bd792a8542f8a833ee468c261106a9dc80d",
+            "files": ["tokenizer.json"],
+            "folder": "cohere_tokenizer",
+            "reserve_bytes": 67108864
+        },
+        "cohere_asr_int4": {
+            "repo": "skywood/realtrans-cohere-transcribe-2.0-onnx",
+            "rev": "a06095b60a00a2cd8a6a5db7d466087cd1ed62a5",
+            "files": ["int4/*.onnx", "int4/*.onnx_data"],
+            "folder": "cohere_asr_int4",
+            "reserve_bytes": 268435456
+        },
+        "hymt3_int4": {
+            "repo": "skywood/realtrans-hy-mt3-1.8b-onnx",
+            "rev": "cf422c53ba5b50877ed55de80e45dc8b077eba08",
+            "files": ["int4/*"],
+            "folder": "hymt3_int4",
+            "reserve_bytes": 268435456
+        },
+        "hymt3_int4_cpu": {
+            "repo": "skywood/realtrans-hy-mt3-1.8b-onnx-cpu",
+            "rev": "e8a4aa5bf32d07302f624e46dfa04ead6474a7ba",
+            "files": ["int4/*"],
+            "folder": "hymt3_int4_cpu",
+            "reserve_bytes": 268435456
+        }
+    }
+}

@@ -1,0 +1,1 @@
+﻿ONNX Runtime GenAI 0.20.0 공식 GitHub 릴리스 onnxruntime-genai-0.20.0-win-x64-cuda.zip (https://github.com/microsoft/onnxruntime-genai/releases/tag/v0.20.0, sha256 7c6cd47e...cb23de), include + lib(onnxruntime-genai.dll·.lib, onnxruntime-genai-cuda.dll). onnxruntime.dll은 들어 있지 않음 — 실행 시 ..\onnxruntime\lib 의 ORT 1.32.0 DLL을 같은 폴더에 함께 둔다(한 벌).

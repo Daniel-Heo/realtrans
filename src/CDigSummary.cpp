@@ -261,7 +261,7 @@ void CDlgSummary::AddText(const std::wstring& text) {
 // RichEdit 컨트롤에 텍스트 사이즈 가져오기
 int CDlgSummary::GetTextSize(HWND hRich) {
     // 텍스트 사이즈 가져오기 ( 유니코드일 경우에 사이즈가 2배일 수 있음)
-    int ret = SendMessage(hRich, WM_GETTEXTLENGTH, (WPARAM)0, (LPARAM)0); // WPARAM과 LPARAM은 사용하지 않으므로 0으로 설정합니다.
+    int ret = static_cast<int>(SendMessage(hRich, WM_GETTEXTLENGTH, (WPARAM)0, (LPARAM)0)); // WPARAM과 LPARAM은 사용하지 않으므로 0으로 설정합니다.
     return ret;
 }
 

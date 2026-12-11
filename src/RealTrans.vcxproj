@@ -1,4 +1,4 @@
-<?xml version="1.0" encoding="utf-8"?>
+﻿<?xml version="1.0" encoding="utf-8"?>
 <Project DefaultTargets="Build" xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
   <ItemGroup Label="ProjectConfigurations">
     <ProjectConfiguration Include="Debug|Win32">
@@ -44,7 +44,6 @@
     <UseDebugLibraries>true</UseDebugLibraries>
     <PlatformToolset>v143</PlatformToolset>
     <CharacterSet>Unicode</CharacterSet>
-    <UseOfMfc>Dynamic</UseOfMfc>
   </PropertyGroup>
   <PropertyGroup Condition="'$(Configuration)|$(Platform)'=='Release|x64'" Label="Configuration">
     <ConfigurationType>Application</ConfigurationType>
@@ -52,7 +51,6 @@
     <PlatformToolset>v143</PlatformToolset>
     <WholeProgramOptimization>true</WholeProgramOptimization>
     <CharacterSet>Unicode</CharacterSet>
-    <UseOfMfc>Dynamic</UseOfMfc>
   </PropertyGroup>
   <Import Project="$(VCTargetsPath)\Microsoft.Cpp.props" />
   <ImportGroup Label="ExtensionSettings">
@@ -71,7 +69,15 @@
   <ImportGroup Label="PropertySheets" Condition="'$(Configuration)|$(Platform)'=='Release|x64'">
     <Import Project="$(UserRootDir)\Microsoft.Cpp.$(Platform).user.props" Condition="exists('$(UserRootDir)\Microsoft.Cpp.$(Platform).user.props')" Label="LocalAppDataPlatform" />
   </ImportGroup>
-  <PropertyGroup Label="UserMacros" />
+  <PropertyGroup Label="UserMacros">
+    <!-- TASK_12: C++ 엔진(ONNX Runtime·GenAI·NemoVAD·NemoTokenizer) -->
+    <OrtDir>$(ProjectDir)third_party\onnxruntime\</OrtDir>
+    <GenAiDir>$(ProjectDir)third_party\onnxruntime_genai\</GenAiDir>
+    <VadDir>$(ProjectDir)vad\</VadDir>
+    <EngineIncludes>$(ProjectDir)pipeline;$(ProjectDir)asr;$(ProjectDir)mt;$(ProjectDir)filter;$(ProjectDir)download;$(ProjectDir)tokenizer;$(VadDir);$(VadDir)include;$(VadDir)external\xsimd\include;$(OrtDir)include;$(GenAiDir)include</EngineIncludes>
+    <EngineLibDirs>$(OrtDir)lib;$(GenAiDir)lib;$(VadDir)lib</EngineLibDirs>
+    <EngineLibs>onnxruntime.lib;onnxruntime-genai.lib;avutil.lib;swresample.lib;bcrypt.lib;winhttp.lib;ole32.lib;avrt.lib</EngineLibs>
+  </PropertyGroup>
   <PropertyGroup Condition="'$(Configuration)|$(Platform)'=='Debug|x64'">
     <OutDir>$(Platform)\$(Configuration)\</OutDir>
     <IntDir>$(Platform)\$(Configuration)\</IntDir>
@@ -108,10 +114,10 @@
     <ClCompile>
       <WarningLevel>Level3</WarningLevel>
       <SDLCheck>true</SDLCheck>
-      <PreprocessorDefinitions>_DEBUG;_WINDOWS;_AFXDLL;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+      <PreprocessorDefinitions>_DEBUG;_WINDOWS;%(PreprocessorDefinitions)</PreprocessorDefinitions>
       <ConformanceMode>true</ConformanceMode>
       <DisableSpecificWarnings>4819;%(DisableSpecificWarnings)</DisableSpecificWarnings>
-      <AdditionalIncludeDirectories>include;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+      <AdditionalIncludeDirectories>include;$(EngineIncludes);%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
       <RuntimeLibrary>MultiThreadedDebugDLL</RuntimeLibrary>
       <LanguageStandard_C>Default</LanguageStandard_C>
       <LanguageStandard>stdcpp20</LanguageStandard>
@@ -119,12 +125,19 @@
     <Link>
       <SubSystem>Windows</SubSystem>
       <GenerateDebugInformation>true</GenerateDebugInformation>
-      <AdditionalDependencies>ComCtl32.lib;d2d1.lib
-;dwrite.lib;%(AdditionalDependencies)</AdditionalDependencies>
+      <AdditionalDependencies>ComCtl32.lib;d2d1.lib;dwrite.lib;$(EngineLibs);WebRtcVad_debug.lib;%(AdditionalDependencies)</AdditionalDependencies>
+      <!-- 외부 lib PDB 없음 경고(LNK4099)는 무시 -->
+      <AdditionalOptions>/ignore:4099 %(AdditionalOptions)</AdditionalOptions>
       <EmbedManagedResourceFile>
       </EmbedManagedResourceFile>
-      <AdditionalLibraryDirectories>libvc;%(AdditionalLibraryDirectories)</AdditionalLibraryDirectories>
+      <!-- Debug(/MDd)는 MSVCRTD로 빌드한 ffmpeg lib(vad\lib\debug)을 먼저 찾는다(LNK4098 방지) -->
+      <AdditionalLibraryDirectories>libvc;$(VadDir)lib\debug;$(EngineLibDirs);%(AdditionalLibraryDirectories)</AdditionalLibraryDirectories>
     </Link>
+    <PostBuildEvent>
+      <!-- TASK_25(TASK_24 지적): 다운로더 모델 목록을 실행 폴더로 복사 -->
+      <Command>copy /Y "$(ProjectDir)download\model_sources.json" "$(OutDir)model_sources.json"</Command>
+      <Message>model_sources.json → $(OutDir)</Message>
+    </PostBuildEvent>
   </ItemDefinitionGroup>
   <ItemDefinitionGroup Condition="'$(Configuration)|$(Platform)'=='Release|x64'">
     <ClCompile>
@@ -132,10 +145,10 @@
       <FunctionLevelLinking>true</FunctionLevelLinking>
       <IntrinsicFunctions>true</IntrinsicFunctions>
       <SDLCheck>true</SDLCheck>
-      <PreprocessorDefinitions>NDEBUG;_WINDOWS;_AFXDLL;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+      <PreprocessorDefinitions>NDEBUG;_WINDOWS;%(PreprocessorDefinitions)</PreprocessorDefinitions>
       <ConformanceMode>true</ConformanceMode>
-      <AdditionalIncludeDirectories>include;%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
-      <RuntimeLibrary>MultiThreaded</RuntimeLibrary>
+      <AdditionalIncludeDirectories>include;$(EngineIncludes);%(AdditionalIncludeDirectories)</AdditionalIncludeDirectories>
+      <RuntimeLibrary>MultiThreadedDLL</RuntimeLibrary>
       <LanguageStandard>stdcpp20</LanguageStandard>
     </ClCompile>
     <Link>
@@ -143,12 +156,18 @@
       <EnableCOMDATFolding>true</EnableCOMDATFolding>
       <OptimizeReferences>true</OptimizeReferences>
       <GenerateDebugInformation>true</GenerateDebugInformation>
-      <AdditionalDependencies>ComCtl32.lib;d2d1.lib
-;dwrite.lib;%(AdditionalDependencies)</AdditionalDependencies>
+      <AdditionalDependencies>ComCtl32.lib;d2d1.lib;dwrite.lib;$(EngineLibs);WebRtcVad.lib;%(AdditionalDependencies)</AdditionalDependencies>
+      <!-- 외부 lib PDB 없음 경고(LNK4099)는 무시 -->
+      <AdditionalOptions>/ignore:4099 %(AdditionalOptions)</AdditionalOptions>
       <EmbedManagedResourceFile>
       </EmbedManagedResourceFile>
-      <AdditionalLibraryDirectories>libvc;%(AdditionalLibraryDirectories)</AdditionalLibraryDirectories>
+      <AdditionalLibraryDirectories>libvc;$(EngineLibDirs);%(AdditionalLibraryDirectories)</AdditionalLibraryDirectories>
     </Link>
+    <PostBuildEvent>
+      <!-- TASK_25(TASK_24 지적): 다운로더 모델 목록을 실행 폴더로 복사 -->
+      <Command>copy /Y "$(ProjectDir)download\model_sources.json" "$(OutDir)model_sources.json"</Command>
+      <Message>model_sources.json → $(OutDir)</Message>
+    </PostBuildEvent>
   </ItemDefinitionGroup>
   <ItemGroup>
     <ClInclude Include="BgJob.h" />
@@ -168,6 +187,11 @@
     <ClInclude Include="openai_api.h" />
     <ClInclude Include="Util.h" />
     <ClInclude Include="version.h" />
+    <ClInclude Include="pipeline\SpeechPipeline.h" />
+    <ClInclude Include="pipeline\ModelCatalog.h" />
+    <ClInclude Include="pipeline\TextConv.h" />
+    <ClInclude Include="pipeline\FaultInject.h" />
+    <ClInclude Include="pipeline\ModelDownloadDlg.h" />
   </ItemGroup>
   <ItemGroup>
     <ClCompile Include="BgJob.cpp" />
@@ -185,6 +209,57 @@
     <ClCompile Include="openai_api.cpp" />
     <ClCompile Include="StrConvert.cpp" />
     <ClCompile Include="Util.cpp" />
+    <ClCompile Include="pipeline\SpeechPipeline.cpp">
+      <AdditionalOptions>/utf-8 /bigobj %(AdditionalOptions)</AdditionalOptions>
+      <PreprocessorDefinitions>NOMINMAX;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+    </ClCompile>
+    <ClCompile Include="pipeline\ModelCatalog.cpp">
+      <AdditionalOptions>/utf-8 /bigobj %(AdditionalOptions)</AdditionalOptions>
+      <PreprocessorDefinitions>NOMINMAX;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+    </ClCompile>
+    <ClCompile Include="pipeline\ModelDownloadDlg.cpp">
+      <AdditionalOptions>/utf-8 /bigobj %(AdditionalOptions)</AdditionalOptions>
+      <PreprocessorDefinitions>NOMINMAX;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+    </ClCompile>
+    <ClCompile Include="asr\OrtRuntime.cpp">
+      <AdditionalOptions>/utf-8 /bigobj %(AdditionalOptions)</AdditionalOptions>
+      <PreprocessorDefinitions>NOMINMAX;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+    </ClCompile>
+    <ClCompile Include="asr\LogMel.cpp">
+      <AdditionalOptions>/utf-8 /bigobj %(AdditionalOptions)</AdditionalOptions>
+      <PreprocessorDefinitions>NOMINMAX;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+    </ClCompile>
+    <ClCompile Include="asr\CohereAsr.cpp">
+      <AdditionalOptions>/utf-8 /bigobj %(AdditionalOptions)</AdditionalOptions>
+      <PreprocessorDefinitions>NOMINMAX;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+    </ClCompile>
+    <ClCompile Include="asr\CohereAsrStream.cpp">
+      <AdditionalOptions>/utf-8 /bigobj %(AdditionalOptions)</AdditionalOptions>
+      <PreprocessorDefinitions>NOMINMAX;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+    </ClCompile>
+    <ClCompile Include="mt\HyMtTranslator.cpp">
+      <AdditionalOptions>/utf-8 /bigobj %(AdditionalOptions)</AdditionalOptions>
+      <PreprocessorDefinitions>NOMINMAX;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+    </ClCompile>
+    <ClCompile Include="filter\HalluFilter.cpp">
+      <AdditionalOptions>/utf-8 /bigobj %(AdditionalOptions)</AdditionalOptions>
+      <PreprocessorDefinitions>NOMINMAX;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+    </ClCompile>
+    <ClCompile Include="download\ModelDownloader.cpp">
+      <AdditionalOptions>/utf-8 /bigobj %(AdditionalOptions)</AdditionalOptions>
+      <PreprocessorDefinitions>NOMINMAX;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+    </ClCompile>
+    <ClCompile Include="vad\nemo_vad.cpp">
+      <AdditionalOptions>/utf-8 /bigobj %(AdditionalOptions)</AdditionalOptions>
+      <!-- 외부 원본 사본(src\vad·NemoVAD, 수정 금지): 형 변환 경고 4244·4267 만 끔 -->
+      <DisableSpecificWarnings>4244;4267;%(DisableSpecificWarnings)</DisableSpecificWarnings>
+    </ClCompile>
+    <ClCompile Include="vad\AudioDevice.cpp">
+      <AdditionalOptions>/utf-8 /bigobj %(AdditionalOptions)</AdditionalOptions>
+      <PreprocessorDefinitions>NOMINMAX;%(PreprocessorDefinitions)</PreprocessorDefinitions>
+      <!-- 외부 원본 사본(src\vad·NemoVAD, 수정 금지): 형 변환 경고 4244·4267 만 끔 -->
+      <DisableSpecificWarnings>4244;4267;%(DisableSpecificWarnings)</DisableSpecificWarnings>
+    </ClCompile>
   </ItemGroup>
   <ItemGroup>
     <ResourceCompile Include="RealTrans.rc" />

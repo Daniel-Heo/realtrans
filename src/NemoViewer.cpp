@@ -143,8 +143,8 @@ bool NemoViewer::Initialize(HWND hwnd) {
     m_d2Render.SetSelectionColors(m_colorInfo.text, m_colorInfo.select);
 
     // 텍스트 메트릭스 관련 계산
-    m_lineHeight = m_d2Render.GetLineHeight() + m_lineSpacing;
-    m_charWidth = m_d2Render.GetTextWidth(L"080") - m_d2Render.GetTextWidth(L"08");
+    m_lineHeight = static_cast<int>(m_d2Render.GetLineHeight() + m_lineSpacing);
+    m_charWidth = static_cast<int>(m_d2Render.GetTextWidth(L"080") - m_d2Render.GetTextWidth(L"08"));
 
     // DWM 프레임 확장 (Windows Vista 이상)
     m_d2Render.ExtendFrameIntoClient();
@@ -191,8 +191,8 @@ void NemoViewer::SetFont(const std::wstring& fontName, int fontSize, bool bold, 
     m_d2Render.SetFont(fontName, fontSize, bold, italic);
 
     // 텍스트 메트릭스 관련 값 업데이트
-    m_lineHeight = m_d2Render.GetLineHeight() + m_lineSpacing;
-    m_charWidth = m_d2Render.GetTextWidth(L"080") - m_d2Render.GetTextWidth(L"08");
+    m_lineHeight = static_cast<int>(m_d2Render.GetLineHeight() + m_lineSpacing);
+    m_charWidth = static_cast<int>(m_d2Render.GetTextWidth(L"080") - m_d2Render.GetTextWidth(L"08"));
 
     // 스크롤 사이즈 재계산
     RecalcScrollSizes();
@@ -211,8 +211,8 @@ void NemoViewer::SetFontSize(int size) {
     m_d2Render.SetFontSize(size);
 
     // 텍스트 메트릭스 관련 값 업데이트
-    m_lineHeight = m_d2Render.GetLineHeight() + m_lineSpacing;
-    m_charWidth = m_d2Render.GetTextWidth(L"080") - m_d2Render.GetTextWidth(L"08");
+    m_lineHeight = static_cast<int>(m_d2Render.GetLineHeight() + m_lineSpacing);
+    m_charWidth = static_cast<int>(m_d2Render.GetTextWidth(L"080") - m_d2Render.GetTextWidth(L"08"));
 
     // 스크롤 사이즈 재계산
     RecalcScrollSizes();
@@ -229,7 +229,7 @@ int NemoViewer::GetFontSize() {
 // 추가 줄 간격 설정
 void NemoViewer::SetLineSpacing(int spacing) {
     m_lineSpacing = spacing;
-    m_lineHeight = m_d2Render.GetLineHeight() + m_lineSpacing;
+    m_lineHeight = static_cast<int>(m_d2Render.GetLineHeight() + m_lineSpacing);
 
     // 스크롤 사이즈 재계산
     RecalcScrollSizes();
@@ -1754,11 +1754,11 @@ void NemoViewer::DrawSegment(int lineIndex, size_t segStartIdx, const std::wstri
     );
 
     if (hasSelection && selEndCol > selStartCol) {
-        m_d2Render.DrawEditText(x, y, &clipRect, tabText.c_str(), tabText.size(), true, selStartCol, selEndCol, isOld);
+        m_d2Render.DrawEditText(static_cast<float>(x), static_cast<float>(y), &clipRect, tabText.c_str(), tabText.size(), true, selStartCol, selEndCol, isOld);
     }
     else {
         // 선택 없는 경우 - 클리핑된 영역만 효율적으로 그리기
-        m_d2Render.DrawEditText(x, y, &clipRect, tabText.c_str(), tabText.size(), isOld);
+        m_d2Render.DrawEditText(static_cast<float>(x), static_cast<float>(y), &clipRect, tabText.c_str(), tabText.size(), isOld);
     }
 }
 

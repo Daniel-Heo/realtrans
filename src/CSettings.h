@@ -8,6 +8,13 @@ struct LanguageData {
     LPCWSTR data;
 };
 
+// 음성·번역 언어: Cohere 14개(TASK_12 사용자 결정 1·2). 표시 이름, 언어 코드
+constexpr int kCohereLangCount = 14;
+extern const LanguageData kCohereLangs[kCohereLangCount];
+
+// 음성 언어 '자동'의 설정 값
+#define VOICE_LANG_AUTO "auto"
+
 class CSettings {
 public:
     // 싱글톤 인스턴스 접근자
@@ -32,8 +39,8 @@ public:
     // 설정 초기화
     void InitSettings(HWND hwnd);
 
-    // Python 프로그램에 전달할 명령 생성
-    void MakeChildCmd(const std::string& src_lang, const std::string& tgt_lang);
+    // 옛 config.json 값(NLLB 언어 코드, proc, model_size)을 새 값으로 변환(TASK_12 결정 5). 바뀌었으면 true
+    static bool MigrateSettings();
 
     // 설정 로딩
     void LoadSettings(HWND hwnd, const std::string& filePath);
