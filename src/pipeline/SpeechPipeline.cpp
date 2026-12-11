@@ -41,6 +41,14 @@ std::string FindMissingCudaDll() {
     return std::string();
 }
 
+// 같은 언어면 번역하지 않는다(기존 동작). 자동 언어의 짧은 구간(4초 미만)은 직전 언어를 쓰므로,
+// 언어가 바뀐 직후 번역이 빠지지 않게 감지 언어(매 구간 계산됨)도 목표 언어일 때만 생략한다.
+bool IsSameLangAsTarget(const asr::AsrSegment& seg, const std::string& tgtLang, bool autoLang) {
+    if (tgtLang != seg.lang) return false;
+    if (!autoLang || seg.asr.detectedLang.empty()) return true;
+    return seg.asr.detectedLang == tgtLang;
+}
+
 double MsSince(std::chrono::steady_clock::time_point t0) {
     return std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count();
 }
@@ -422,7 +430,7 @@ void SpeechPipeline::HandleSegment(asr::AsrSegment& seg, const std::string& tgtL
     PipelineItem it;
     it.kind = ItemKind::Speech;
     it.lang = seg.lang;
-    if (!tgtLang.empty() && tgtLang != seg.lang && mt_) {   // 같은 언어면 번역하지 않음(기존 동작)
+    if (!tgtLang.empty() && !IsSameLangAsTarget(seg, tgtLang, streamSrc_.empty()) && mt_) {
         const char* name = mt::LangNameFromCode(tgtLang);
         if (name == nullptr) {
             PushText(ItemKind::Error, "번역 목표 언어를 모름: " + tgtLang);
