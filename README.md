@@ -42,7 +42,10 @@ Settings from 2.x (`config.json`) are converted automatically on first start.
 ### Install
 
 1. Update the NVIDIA graphics driver to the latest version. Without an NVIDIA GPU the program runs on the CPU (skip step 2).
-2. For GPU use, install CUDA Toolkit 13 and cuDNN 9 (for CUDA 13) yourself. The CUDA/cuDNN DLLs are not included in the release; make sure the `bin` folders of both are in `PATH`.
+2. For GPU use (NVIDIA driver 580 or newer), install CUDA Toolkit 13.0+ and cuDNN 9.x for CUDA 13 yourself. The CUDA/cuDNN DLLs are not included in the release.
+   - Copy these 3 files from the CUDA Toolkit `bin` folder into the RealTrans folder (next to `RealTrans.exe`): `cublas64_13.dll`, `cublasLt64_13.dll`, `cudart64_13.dll`
+   - cuDNN is also required: copy `cudnn64_9.dll` and the other `cudnn_*64_9.dll` files (10 files) from the cuDNN `bin\13.x` folder into the same folder, or add that folder to `PATH`.
+   - Tested with CUDA 13.0 and cuDNN 9.24.
 3. Unzip the release into a folder and run `RealTrans.exe`.
 4. On first start the models are downloaded into the `models\` folder next to the program. This can take a while depending on the network.
 
@@ -135,7 +138,10 @@ I am not liable for any direct, indirect, consequential, incidental, or special 
 ### 설치
 
 1. NVIDIA 그래픽 드라이버를 최신으로 업데이트합니다. NVIDIA GPU가 없으면 CPU로 동작합니다(2번은 건너뜀).
-2. GPU로 쓰려면 CUDA Toolkit 13과 cuDNN 9(CUDA 13용)을 직접 설치합니다. 배포본에는 CUDA·cuDNN DLL이 들어 있지 않으니, 두 프로그램의 `bin` 폴더가 `PATH`에 들어 있는지 확인하세요.
+2. GPU로 쓰려면(NVIDIA 드라이버 580 이상) CUDA Toolkit 13.0 이상과 CUDA 13용 cuDNN 9.x를 직접 설치합니다. 배포본에는 CUDA·cuDNN DLL이 들어 있지 않습니다.
+   - CUDA Toolkit의 `bin` 폴더에서 다음 3개 파일을 RealTrans 폴더(`RealTrans.exe`가 있는 곳)로 복사합니다: `cublas64_13.dll`, `cublasLt64_13.dll`, `cudart64_13.dll`
+   - cuDNN도 필요합니다: cuDNN의 `bin\13.x` 폴더에서 `cudnn64_9.dll`과 나머지 `cudnn_*64_9.dll`(모두 10개)을 같은 폴더로 복사하거나, 그 폴더를 `PATH`에 넣습니다.
+   - 시험 환경: CUDA 13.0, cuDNN 9.24.
 3. 배포 파일을 폴더에 풀고 `RealTrans.exe`를 실행합니다.
 4. 처음 실행하면 프로그램 옆 `models\` 폴더로 모델을 내려받습니다. 네트워크 상태에 따라 시간이 걸릴 수 있습니다.
 
