@@ -1,5 +1,5 @@
 ﻿// CohereAsrStream.cpp — CohereAsr 스트림(NemoVAD 소유·작업 스레드·결과 큐)과 토큰 디코드(NemoTokenizer)
-// 빌드 조건: 포함 경로에 src\vad(nemo_vad.h)·src\tokenizer(nemo_tokenizer.h), 링크에 WebRtcVad·avutil·swresample,
+// 빌드 조건: 포함 경로에 src\vad(nemo_vad.h)·src\tokenizer(nemo_tokenizer.h), 링크에 WebRtcVad,
 //            nemo_vad.cpp·AudioDevice.cpp 함께 컴파일.
 // 흐름: VAD 스레드 콜백(VadSink) → 대기 구간 큐 → 작업 스레드(StreamWorker): 300 ms 미만 버림 → 언어 결정 → 인식 → 디코드 → 결과 큐
 #include "CohereAsr.h"

@@ -76,7 +76,7 @@
     <VadDir>$(ProjectDir)vad\</VadDir>
     <EngineIncludes>$(ProjectDir)pipeline;$(ProjectDir)asr;$(ProjectDir)mt;$(ProjectDir)filter;$(ProjectDir)download;$(ProjectDir)tokenizer;$(VadDir);$(VadDir)include;$(VadDir)external\xsimd\include;$(OrtDir)include;$(GenAiDir)include</EngineIncludes>
     <EngineLibDirs>$(OrtDir)lib;$(GenAiDir)lib;$(VadDir)lib</EngineLibDirs>
-    <EngineLibs>onnxruntime.lib;onnxruntime-genai.lib;avutil.lib;swresample.lib;bcrypt.lib;winhttp.lib;ole32.lib;avrt.lib</EngineLibs>
+    <EngineLibs>onnxruntime.lib;onnxruntime-genai.lib;bcrypt.lib;winhttp.lib;ole32.lib;avrt.lib</EngineLibs>
   </PropertyGroup>
   <PropertyGroup Condition="'$(Configuration)|$(Platform)'=='Debug|x64'">
     <OutDir>$(Platform)\$(Configuration)\</OutDir>
@@ -130,7 +130,7 @@
       <AdditionalOptions>/ignore:4099 %(AdditionalOptions)</AdditionalOptions>
       <EmbedManagedResourceFile>
       </EmbedManagedResourceFile>
-      <!-- Debug(/MDd)는 MSVCRTD로 빌드한 ffmpeg lib(vad\lib\debug)을 먼저 찾는다(LNK4098 방지) -->
+      <!-- Debug(/MDd)는 MSVCRTD로 빌드한 lib(vad\lib\debug)을 먼저 찾는다(LNK4098 방지) -->
       <AdditionalLibraryDirectories>libvc;$(VadDir)lib\debug;$(EngineLibDirs);%(AdditionalLibraryDirectories)</AdditionalLibraryDirectories>
     </Link>
     <PostBuildEvent>
@@ -259,6 +259,27 @@
       <PreprocessorDefinitions>NOMINMAX;%(PreprocessorDefinitions)</PreprocessorDefinitions>
       <!-- 외부 원본 사본(src\vad·NemoVAD, 수정 금지): 형 변환 경고 4244·4267 만 끔 -->
       <DisableSpecificWarnings>4244;4267;%(DisableSpecificWarnings)</DisableSpecificWarnings>
+    </ClCompile>
+    <!-- 표본률 변환기 내적 커널(AudioResampler.h): 명령어 집합마다 따로 컴파일하고 실행 중 CPU를 보고 고른다. /GL은 명령어 집합이 다른 코드가 섞여 인라인되지 않게 끈다. -->
+    <ClCompile Include="vad\ResamplerKernel.cpp">
+      <LanguageStandard>stdcpp20</LanguageStandard>
+      <WarningLevel>TurnOffAllWarnings</WarningLevel>
+      <SDLCheck>false</SDLCheck>
+      <WholeProgramOptimization>false</WholeProgramOptimization>
+    </ClCompile>
+    <ClCompile Include="vad\ResamplerKernel_avx2.cpp">
+      <LanguageStandard>stdcpp20</LanguageStandard>
+      <WarningLevel>TurnOffAllWarnings</WarningLevel>
+      <SDLCheck>false</SDLCheck>
+      <WholeProgramOptimization>false</WholeProgramOptimization>
+      <EnableEnhancedInstructionSet>AdvancedVectorExtensions2</EnableEnhancedInstructionSet>
+    </ClCompile>
+    <ClCompile Include="vad\ResamplerKernel_avx512.cpp">
+      <LanguageStandard>stdcpp20</LanguageStandard>
+      <WarningLevel>TurnOffAllWarnings</WarningLevel>
+      <SDLCheck>false</SDLCheck>
+      <WholeProgramOptimization>false</WholeProgramOptimization>
+      <EnableEnhancedInstructionSet>AdvancedVectorExtensions512</EnableEnhancedInstructionSet>
     </ClCompile>
   </ItemGroup>
   <ItemGroup>
