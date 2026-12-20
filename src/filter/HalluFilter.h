@@ -36,6 +36,9 @@ public:
     // UTF-8 코드포인트 수(Python len과 같음).
     static size_t CodepointCount(const std::string& s);
 
+    // 한글 완성형 한 글자 결과인지(끝 '.' 하나는 떼고 봄, 예: "네."). ?·!는 떼지 않는다.
+    static bool IsSingleHangulSyllable(const std::string& text_utf8);
+
     // 반복 단어 정리: 공백·문장부호로 단어를 나눠 문장 전체에서 세고, kRepeatMin 번 이상 나온 단어는
     // 첫 번째만 남기고 나머지(뒤에 붙은 구분자 포함)를 지운다. 단, 그런 단어들이 전체 단어의
     // kRepeatPercent% 이상일 때만 정리한다(정상 문장의 the·것 보호). 바뀌었으면 true.

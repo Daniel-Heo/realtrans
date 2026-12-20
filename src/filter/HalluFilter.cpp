@@ -224,8 +224,22 @@ bool HalluFilter::Match(const Entry& e, const std::string& text, size_t textLen)
     return false;
 }
 
+bool HalluFilter::IsSingleHangulSyllable(const std::string& text_utf8) {
+    size_t n = text_utf8.size();
+    if (n == 4 && text_utf8[3] == '.') n = 3;
+    if (n != 3) return false;
+    const unsigned b0 = static_cast<unsigned char>(text_utf8[0]);
+    const unsigned b1 = static_cast<unsigned char>(text_utf8[1]);
+    const unsigned b2 = static_cast<unsigned char>(text_utf8[2]);
+    if ((b0 & 0xF0u) != 0xE0u || (b1 & 0xC0u) != 0x80u || (b2 & 0xC0u) != 0x80u) return false;
+    const unsigned cp = ((b0 & 0x0Fu) << 12) | ((b1 & 0x3Fu) << 6) | (b2 & 0x3Fu);
+    return cp >= 0xAC00u && cp <= 0xD7A3u;   // 한글 완성형 음절
+}
+
 bool HalluFilter::IsHallucination(const std::string& text_utf8, const std::string& lang) const {
     if (!m_enabled.load()) return false;
+    // [추가 2026-12-20] 한글 한 글자 결과는 건너뛴다(필터 표·언어와 상관없이)
+    if (IsSingleHangulSyllable(text_utf8)) return true;
     std::lock_guard<std::mutex> lock(m_mutex);
     if (!m_loaded) return false;
     const auto it = m_table.find(lang);
