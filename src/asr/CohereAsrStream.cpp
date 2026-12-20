@@ -35,7 +35,7 @@ constexpr float kVadRatio = 0.6f;
 // 인식 조건
 constexpr int kMinSegmentMs = 300;          // 이보다 짧은 구간은 인식하지 않고 버림
 constexpr int kAutoLangMinMs = 4000;        // 자동 언어: 이보다 짧으면 직전 언어(§2.1, 모델 카드 4초)
-constexpr int kLeadSilenceMs = 100;         // 모델에 넘기기 직전 구간 앞에 붙이는 0 무음
+constexpr int kLeadSilenceMs = 110;         // 모델에 넘기기 직전 구간 앞에 붙이는 0 무음
 constexpr uint64_t kStreamDitherSeed = 0x5EED2026ull;   // D16: 구간마다 같은 시드로 다시 시작
 
 double MsSince(std::chrono::steady_clock::time_point t0) {
@@ -143,7 +143,7 @@ void ProcessSegment(AsrStreamState* s, PendingSegment& seg) {
     else if (n < static_cast<size_t>(kAutoLangMinMs) * kSamplesPerMs && !s->prevLang.empty()) out.promptLang = s->prevLang;
     else detect = true;   // 프롬프트 unklang
 
-    // 모델에 넘기기 직전에만 앞에 0 무음 100ms를 붙인다. 길이 기준·audioMs·저장 wav는 실제 소리 기준 그대로
+    // 모델에 넘기기 직전에만 앞에 0 무음 110ms를 붙인다. 길이 기준·audioMs·저장 wav는 실제 소리 기준 그대로
     const size_t pad = static_cast<size_t>(kLeadSilenceMs) * kSamplesPerMs;
     s->pcmF.assign(pad + n, 0.0f);
     for (size_t i = 0; i < n; ++i) s->pcmF[pad + i] = static_cast<float>(seg.audio[i]) * kInt16Scale;
