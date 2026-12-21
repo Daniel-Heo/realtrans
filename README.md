@@ -97,7 +97,7 @@ In addition, when the filter is on, words that appear 5 times or more in one rec
 
 The use of the source for the following purposes is prohibited.
 
-* Any act that violates the MIT License and the laws of your country.
+* Any act that violates the MITNC License and the laws of your country.
 
 ## Disclaimer
 
@@ -193,7 +193,7 @@ UI: 한국어, 영어, 독일어, 스페인어, 프랑스어, 이탈리아어, �
 
 다음과 같은 목적으로 소스를 사용하는 것을 금지합니다.
 
-* MIT License와 해당 국가의 법률에 위배되는 행위
+* MITNC License와 해당 국가의 법률에 위배되는 행위
 
 ## 부연 설명
 
